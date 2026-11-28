@@ -24,8 +24,8 @@ def generate_layout(config: WorldConfig) -> WorldLayout:
 
     candidates = [
         Position(x, y)
-        for y in range(config.seed)
-        for x in range(config.seed)
+        for y in range(config.size)
+        for x in range(config.size)
         if Position(x, y) != START
     ]
 

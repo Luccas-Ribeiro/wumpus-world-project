@@ -4,10 +4,10 @@ import random
 from abc import ABC, abstractmethod
 from enum import Enum
 
-from src.core.models import Action, Direction, Percept, Position
 from src.core.config import WorldConfig
 from src.core.generator import START, WorldLayout, generate_layout
-from src.core.percepts import percepts_at, neighbors
+from src.core.models import Action, Direction, Percept, Position
+from src.core.percepts import neighbors, percepts_at
 
 ACTION_COST = -1
 ARROW_COST = -10

@@ -1,12 +1,13 @@
 """Contrato do ambiente"""
 
+import random
 from abc import ABC, abstractmethod
 from enum import Enum
 
 from src.core.models import Action, Direction, Percept, Position
 from src.core.config import WorldConfig
 from src.core.generator import START, WorldLayout, generate_layout
-from src.core.percepts import percepts_at
+from src.core.percepts import percepts_at, neighbors
 
 ACTION_COST = -1
 ARROW_COST = -10
@@ -80,6 +81,9 @@ class WumpusEnvironment(Environment):
         self._score: int = 0
         self._outcome: Outcome | None = None
         self._last_percepts: list[Percept] = []
+        self._turns: int = 0
+        self._k: int = 1
+        self._move_rng: random.Random | None = None
 
     @property
     def _world(self) -> WorldLayout:
@@ -100,6 +104,9 @@ class WumpusEnvironment(Environment):
         self._wumpus_pos = self._world.wumpus
         self._score = 0
         self._outcome = None
+        self._turns = 0
+        self._k = config.wumpus_move_every
+        self._move_rng = random.Random(f"wumpus-{config.seed}")
         self._last_percepts = self._compute_percepts(screamed=False)
 
     def step(self, action: Action) -> list[Percept]:
@@ -123,6 +130,11 @@ class WumpusEnvironment(Environment):
             screamed = self._shoot()
         elif action is Action.CLIMB:
             self._climb()
+
+        if not self.is_over():
+            self._turns += 1
+            if self._turns % self._k == 0:
+               self._move_wumpus()
 
         self._last_percepts = self._compute_percepts(screamed)
         return list(self._last_percepts)
@@ -163,7 +175,6 @@ class WumpusEnvironment(Environment):
         dx, dy = DELTA[self._dir]
         target = Position(self._pos.x + dx, self._pos.y + dy)
 
-        # Parede: o agente fica no lugar, sem percepção (BUMP foi removido).
         if not self._in_grid(target):
             return
 
@@ -195,6 +206,21 @@ class WumpusEnvironment(Environment):
             if self._wumpus_pos is not None and cell == self._wumpus_pos:
                 self._wumpus_pos = None  # Wumpus morto
                 return True
+
+    def _move_wumpus(self) -> None:
+        """Move o Wumpus para uma célula vizinha sem poço. Se ele cair sobre o agente, o agente morre."""
+        if self._wumpus_pos is None or self._move_rng is None:
+            return
+
+        options = [p for p in neighbors(self._wumpus_pos, self._size) if p not in self._world.pits]
+        if not options:
+            return
+
+        self._wumpus_pos = self._move_rng.choice(options)
+
+        if self._wumpus_pos == self._pos:
+            self._score += DEATH_PENALTY
+            self._outcome = Outcome.EATEN_BY_WUMPUS
 
     def _climb(self) -> None:
         """Sai da caverna. Só tem efeito na célula inicial."""

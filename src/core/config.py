@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass
 
 MIN_SIZE = 4
+MAX_SIZE = 15
 DEFAULT_PIT_RATIO = 0.2
 
 
@@ -28,8 +29,8 @@ class WorldConfig:
     wumpus_move_every: int = 1         # k: o wumpus se move a cada k turnos (k >= 1)
 
     def __post_init__(self) -> None:
-        if self.size < MIN_SIZE:
-            raise ValueError(f"size deve ser pelo menos {MIN_SIZE}, recebido {self.size}")
+        if not MIN_SIZE <= self.size <= MAX_SIZE:
+            raise ValueError(f"size deve estar entre {MIN_SIZE} e {MAX_SIZE}, recebido {self.size}")
 
         if self.pit_count is not None and not 0 <= self.pit_count < self.free_cells():
             raise ValueError(

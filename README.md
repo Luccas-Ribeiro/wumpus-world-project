@@ -84,14 +84,67 @@ python3 main.py
 
 A interface Textual abre no terminal. Na tela de configuração você escolhe o tamanho do mundo, a quantidade de poços, a seed, o atuador (humano ou agente) e o motor de inferência.
 
-## Estrutura dos Arquivos
+## 📁 Estrutura dos Arquivos
 
-[Descreva brevemente a organização das pastas]
+```
+.
+├── main.py                        # Ponto de entrada (abre a interface)
+├── requirements.txt
+├── README.md
+├── src/
+│   ├── core/                      # O mundo e suas regras
+│   │   ├── models.py              # Percept, Action, Direction, Position
+│   │   ├── config.py              # WorldConfig (tamanho, poços, seed...)
+│   │   ├── generator.py           # Geração do layout (poços, Wumpus, ouro) a partir da seed
+│   │   ├── percepts.py            # Cálculo das percepções locais (função pura)
+│   │   └── environment.py         # Estado do jogo: ações, movimento, flecha e pontuação
+│   ├── kb/                        # Bases de conhecimento
+│   │   ├── kb_base.py             # KnowledgeBase abstrata (TELL / ASK)
+│   │   ├── logical_kb.py
+│   │   └── probabilistic_kb.py
+│   ├── inference/                 # Motores de inferência
+│   │   ├── base.py                # Interfaces dos motores
+│   │   ├── logical/
+│   │   │   ├── cnf.py
+│   │   │   ├── dpll.py
+│   │   │   ├── resolution.py
+│   │   │   └── forward_chaining.py
+│   │   └── probabilistic/
+│   │       ├── enumeration.py
+│   │       └── variable_elimination.py
+│   ├── agents/                    # Quem joga
+│   │   ├── agent_base.py
+│   │   ├── random_agent.py        # Baseline para comparação
+│   │   ├── human_agent.py
+│   │   ├── logical_agent.py
+│   │   └── probabilistic_agent.py
+│   ├── simulation/                # Benchmark: execução em lote (sem interface)
+│   │   ├── benchmark_config.py    # BenchmarkConfig (contrato entre GUI e simulation)
+│   │   ├── seeds.py               # Geração da lista de seeds compartilhada
+│   │   ├── runner.py              # Executa episódios e reporta progresso
+│   │   ├── metrics.py             # Métricas por episódio
+│   │   ├── stats.py               # Agregação (médias, desvios, taxas)
+│   │   └── storage.py             # Salva config, resultados e resumo em data/
+│   └── gui/                       # Interface Textual
+│       ├── app.py
+│       ├── screens/
+│       │   ├── config_screen.py   # Configuração da partida
+│       │   ├── game_screen.py     # Partida (humano ou agente)
+│       │   ├── result_screen.py   # Resultado da partida
+│       │   ├── benchmark_screen.py    # Configuração do benchmark
+│       │   └── benchmark_results.py   # Tabela e gráficos comparativos
+│       └── widgets/
+├── tests/                         # Testes obrigatórios (pytest)
+│   ├── test_world.py              # Mesma seed gera o mesmo mundo
+│   └── test_inference.py          # Exemplo do AIMA e consistência entre motores
+├── data/                          # Resultados exportados e histórico de seeds
+│   └── benchmarks/                # Um diretório por benchmark: config + resultados
+├── assets/                        # Prints, GIFs e gráficos
+└── docs/                          # Relatório e material de apoio
+```
 
-  * `src/`: Código-fonte da aplicação ou scripts de processamento.
-  * `notebooks/`: Análises exploratórias, testes e prototipagem.
-  * `data/`: Datasets utilizados (se o tamanho permitir o upload).
-  * `assets/`: Imagens, logos ou gráficos de resultados.
+---
+
 
   ## 🗺️ Roadmap e TODO
   ---
@@ -100,16 +153,16 @@ A interface Textual abre no terminal. Na tela de configuração você escolhe o 
   
   **Objetivo:** ter um mundo de Wumpus jogável e reproduzível por script, sem interface.
   
-  - [ ] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
-  - [ ] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
-  - [ ] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
+  - [x] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
+  - [x] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
+  - [x] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
   - [ ] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
-  - [ ] **1.5** Percepções: brisa, fedor, brilho e grito.
-  - [ ] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
-  - [ ] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
-  - [ ] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Reaplicar a regra de solucionabilidade (1.4) considerando que o Wumpus pode bloquear e desbloquear caminhos.
-  - [ ] **1.9** Registro de partidas: salvar config + seed em JSON e permitir refazer um mundo a partir dele.
-  - [ ] **1.10** **Teste obrigatório** (`tests/test_world.py`): mesma seed gera o mesmo mundo e a mesma sequência de movimentos do Wumpus. Os demais testes desta fase são opcionais.
+  - [x] **1.5** Percepções: brisa, fedor, brilho e grito.
+  - [x] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
+  - [x] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
+  - [x] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Reaplicar a regra de solucionabilidade (1.4) considerando que o Wumpus pode bloquear e desbloquear caminhos.
+  - [x] **1.9** Registro de partidas: salvar config + seed em JSON e permitir refazer um mundo a partir dele.
+  - [x] **1.10** **Teste obrigatório** (`tests/test_world.py`): mesma seed gera o mesmo mundo e a mesma sequência de movimentos do Wumpus. Os demais testes desta fase são opcionais.
   
   ✅ **Pronto quando:** um script roda um episódio com ações fixas, o Wumpus se move de forma determinística pela seed, e o resultado se repete usando a mesma seed.
   

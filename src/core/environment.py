@@ -167,6 +167,18 @@ class WumpusEnvironment(Environment):
     def outcome(self) -> Outcome | None:
         return self._outcome
 
+    def layout(self) -> WorldLayout:
+        """Layout estático do mundo atual (somente leitura para GUI/benchmark)."""
+        return self._world
+
+    def wumpus_position(self) -> Position | None:
+        """Posição atual do Wumpus vivo, ou None se ele foi morto."""
+        return self._wumpus_pos
+
+    def turns(self) -> int:
+        """Quantidade de turnos concluídos até o momento."""
+        return self._turns
+
     # ---- regras internas ----
 
     def _in_grid(self, p: Position) -> bool:

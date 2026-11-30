@@ -153,16 +153,16 @@ A interface Textual abre no terminal. Na tela de configuração você escolhe o 
   
   **Objetivo:** ter um mundo de Wumpus jogável e reproduzível por script, sem interface.
   
-  - [ x ] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
-  - [ x ] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
-  - [ x ] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
+  - [x] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
+  - [x] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
+  - [x] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
   - [ ] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
-  - [ x ] **1.5** Percepções: brisa, fedor, brilho e grito.
-  - [ x ] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
-  - [ x ] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
-  - [ x ] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Reaplicar a regra de solucionabilidade (1.4) considerando que o Wumpus pode bloquear e desbloquear caminhos.
-  - [ x ] **1.9** Registro de partidas: salvar config + seed em JSON e permitir refazer um mundo a partir dele.
-  - [ x ] **1.10** **Teste obrigatório** (`tests/test_world.py`): mesma seed gera o mesmo mundo e a mesma sequência de movimentos do Wumpus. Os demais testes desta fase são opcionais.
+  - [x] **1.5** Percepções: brisa, fedor, brilho e grito.
+  - [x] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
+  - [x] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
+  - [x] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Reaplicar a regra de solucionabilidade (1.4) considerando que o Wumpus pode bloquear e desbloquear caminhos.
+  - [x] **1.9** Registro de partidas: salvar config + seed em JSON e permitir refazer um mundo a partir dele.
+  - [x] **1.10** **Teste obrigatório** (`tests/test_world.py`): mesma seed gera o mesmo mundo e a mesma sequência de movimentos do Wumpus. Os demais testes desta fase são opcionais.
   
   ✅ **Pronto quando:** um script roda um episódio com ações fixas, o Wumpus se move de forma determinística pela seed, e o resultado se repete usando a mesma seed.
   

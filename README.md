@@ -82,7 +82,7 @@ Execute o comando abaixo no terminal para iniciar o programa:
 python3 main.py
 ```
 
-A interface Textual abre no terminal. Na tela de configuração você escolhe o tamanho do mundo, a quantidade de poços, a seed, o atuador (humano ou agente) e o motor de inferência.
+A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo** e **Encerrar partida** para abrir o **Resultado**. Selecione **Nova partida** para voltar à configuração ou pressione **Q** para sair.
 
 ## 📁 Estrutura dos Arquivos
 
@@ -172,7 +172,7 @@ A interface Textual abre no terminal. Na tela de configuração você escolhe o 
   
   **Objetivo:** poder jogar e enxergar o mundo. A interface também vira a principal ferramenta de depuração das fases seguintes.
   
-  - [ ] **2.1** Esqueleto do app Textual com navegação entre telas: Configuração → Jogo → Resultado.
+  - [x] **2.1** Esqueleto do app Textual com navegação entre telas: Configuração → Jogo → Resultado.
   - [ ] **2.2** Tela de configuração: tamanho da grade, poços (quantidade ou proporção), seed (aleatória ou digitada) e seletor de atuador.
   - [ ] **2.3** Widget da grade: agente com direção, poço, Wumpus, ouro, indicadores de brisa e fedor, células visitadas e não visitadas. Cada célula deve aceitar uma **cor de fundo dinâmica**, já preparando o heatmap da Fase 6.
   - [ ] **2.4** Modo humano: controle por teclado, painel com percepções atuais, pontuação e flecha restante.

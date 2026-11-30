@@ -53,6 +53,49 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 
 ---
 
+**Decisões de projeto:**
+
+* `KnowledgeBase` é uma **classe abstrata** que define apenas o contrato `tell()` / `ask()`. Ela tem duas implementações concretas: `LogicalKB` e `ProbabilisticKB`.
+* O motor de inferência é **injetado** na KB (padrão *Strategy*). Assim a interface troca o motor sem mexer no agente.
+* O agente **nunca acessa o ambiente diretamente**. Ele só recebe percepções, então o modo "mundo claro" é só uma opção de visualização da GUI.
+* A GUI não contém regras do jogo. Ela apenas lê o estado do ambiente e do agente.
+* Como o **Wumpus se move**, o conhecimento sobre ele fica separado do conhecimento sobre os poços: as crenças sobre a posição do Wumpus precisam ser **revisadas a cada vez que ele se move**, enquanto os poços continuam estáticos. Isso vale tanto para a `LogicalKB` (cláusulas indexadas no tempo) quanto, de forma mais simples, para a `ProbabilisticKB`.
+
+### Motores de inferência
+
+| Tipo | Motor | Ideia | Observação |
+|------|-------|-------|------------|
+| Lógico | **DPLL** | Model checking com propagação de unidade, símbolo puro e *backtracking* | Completo |
+| Lógico | **Resolução** | Prova por refutação sobre a Forma Normal Conjuntiva (CNF) | Completo, pode explodir em tamanho |
+| Lógico | **Encadeamento para frente** | Regras de Horn aplicadas até o ponto fixo | Rápido, mas incompleto para o Wumpus |
+| Probabilístico | **Enumeração** | Soma sobre todas as atribuições consistentes com a evidência | Custo exponencial |
+| Probabilístico | **Eliminação de variáveis** | Fatores, produto, soma e normalização | Mais eficiente que a enumeração |
+
+---
+
+## 🎮 Regras do Mundo
+
+* O mundo é uma grade de células. O agente começa na célula inicial (segura), voltado para uma direção.
+* Células podem conter **poço**, **Wumpus** ou **ouro**. Os poços e o ouro são estáticos; **o Wumpus se move** pela caverna a cada *k* turnos (k configurável, podendo ser 1).
+* O fedor reflete a posição do Wumpus **no momento da percepção**. Uma vez que ele se move, fedores antigos deixam de valer, e isso precisa ser levado em conta pelos dois tipos de agente.
+* **Percepções:**
+
+| Percepção | Quando ocorre |
+|-----------|---------------|
+| 💨 Brisa | Célula adjacente a um poço |
+| 🦨 Fedor | Célula adjacente ao Wumpus vivo |
+| ✨ Brilho | Célula com ouro |
+| 😱 Grito | O Wumpus foi morto pela flecha |
+
+* **Ações:** andar para frente, girar à esquerda, girar à direita, pegar o ouro, atirar a flecha **(uma única, obrigatória no escopo)** e sair da caverna.
+* **Pontuação (padrão AIMA):** +1000 por sair com o ouro, −1000 por morrer, −1 por ação e −10 por usar a flecha.
+
+### Reprodutibilidade
+
+Toda partida tem uma *seed*. Quando o usuário escolhe "aleatório", o sistema **sorteia a seed primeiro**, usa-a para gerar o mundo e a **exibe na tela**. Assim qualquer experimento pode ser refeito exatamente no mesmo mundo, e as mesmas seeds podem ser usadas para comparar agentes de forma justa.
+
+---
+
 ## Guia de Instalação e Execução
 [Descreva os passos para instalação e execução do projeto. Inclua um passo a passo claro de como utilizar a proposta desenvolvida. Veja o exemplo abaixo.]
 
@@ -81,6 +124,14 @@ Execute o comando abaixo no terminal para iniciar o programa:
 ```bash
 python3 main.py
 ```
+
+### 3. Executar os Testes
+
+```bash
+pytest
+```
+
+---
 
 A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo** e **Encerrar partida** para abrir o **Resultado**. Selecione **Nova partida** para voltar à configuração ou pressione **Q** para sair.
 
@@ -157,11 +208,11 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   - [x] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
   - [x] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
   - [x] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
-  - [x] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
+  - [x] **1.4** **Solvabilidade como métrica, sem filtrar mundos:** `has_safe_path(layout)` faz uma BFS do início até o ouro, evitando poços e a posição inicial do Wumpus. Devolve `True` ou `False`. Mundos sem caminho seguro também são jogados, porque o agente precisa lidar com eles. O resultado vai para as métricas do benchmark (7.A.4).
   - [x] **1.5** Percepções: brisa, fedor, brilho e grito.
   - [x] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
   - [x] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
-  - [x] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Reaplicar a regra de solucionabilidade (1.4) considerando que o Wumpus pode bloquear e desbloquear caminhos.
+  - [x] **1.8** **Wumpus móvel:** mover o Wumpus a cada *k* turnos (parâmetro de `WorldConfig`, k=1 por padrão) para uma célula vizinha livre, usando o `random.Random(seed)` do episódio, para o movimento continuar reprodutível. Recalcular a solvabilidade (1.4) só como métrica, sem regenerar o mundo, já que o Wumpus pode bloquear e desbloquear caminhos ao longo do episódio.
   - [x] **1.9** Registro de partidas: salvar config + seed em JSON e permitir refazer um mundo a partir dele.
   - [x] **1.10** **Teste obrigatório** (`tests/test_world.py`): mesma seed gera o mesmo mundo e a mesma sequência de movimentos do Wumpus. Os demais testes desta fase são opcionais.
   
@@ -268,8 +319,8 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   - [ ] **7.A.1** `BenchmarkConfig` (dataclass imutável): tamanho da grade, poços (quantidade ou proporção), quantidade de episódios, lista de seeds, combinações agente + motor, limite de passos por episódio e limite de tempo por decisão. Esse objeto é o contrato entre a GUI e o `simulation/`.
   - [ ] **7.A.2** `seeds.py`: gera a lista de seeds **uma única vez** por benchmark (faixa `0..N-1` ou lista explícita). Todos os agentes usam exatamente essa lista.
   - [ ] **7.A.3** `runner.py`: executa os episódios de cada combinação e reporta progresso por callback, para a GUI poder mostrar a barra sem depender do `runner`.
-  - [ ] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
-  - [ ] **7.A.5** `stats.py`: agregação por combinação agente + motor e por configuração. Inclui taxa de vitória, pontuação média e desvio padrão, taxa de morte por poço e por Wumpus, e tempo médio por decisão.
+  - [ ] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), solvabilidade do mundo (has_safe_path) pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
+  - [ ] **7.A.5** `stats.py`: agregação por combinação agente + motor e por configuração. Inclui taxa de vitória, pontuação média e desvio padrão, taxa de morte por poço e por Wumpus, e tempo médio por decisão. Os resultados também são separados por solvabilidade: vitórias em mundos com caminho seguro são o teto teórico do agente lógico.
   - [ ] **7.A.6** `storage.py`: grava em `data/benchmarks/<timestamp>/` a config (JSON), os resultados por episódio (CSV) e o resumo agregado (JSON).
   - [ ] **7.A.7** *(opcional)* Testes: a mesma config produz os mesmos resultados, e o limite de tempo encerra o episódio sem travar o benchmark.
   

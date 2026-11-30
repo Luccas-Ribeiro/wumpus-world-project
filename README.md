@@ -103,7 +103,7 @@ A interface Textual abre no terminal. Na tela de configuração você escolhe o 
   - [ ] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
   - [ ] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
   - [ ] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
-  - [ ] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
+  - [x] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
   - [ ] **1.5** Percepções: brisa, fedor, brilho e grito.
   - [ ] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
   - [ ] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).

@@ -16,6 +16,17 @@ class Position:
     y: int
 
 
+def neighbors(position: Position, size: int) -> list[Position]:
+    """Células adjacentes dentro da grade, sem diagonais."""
+    candidates = [
+        Position(position.x + 1, position.y),
+        Position(position.x - 1, position.y),
+        Position(position.x, position.y + 1),
+        Position(position.x, position.y - 1),
+    ]
+    return [p for p in candidates if 0 <= p.x < size and 0 <= p.y < size]
+
+
 class Direction(Enum):
     """Direção para a qual o agente está virado."""
 

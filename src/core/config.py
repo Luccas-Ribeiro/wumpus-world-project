@@ -32,9 +32,12 @@ class WorldConfig:
         if not MIN_SIZE <= self.size <= MAX_SIZE:
             raise ValueError(f"size deve estar entre {MIN_SIZE} e {MAX_SIZE}, recebido {self.size}")
 
-        if self.pit_count is not None and not 0 <= self.pit_count < self.free_cells():
+        # Reserva uma célula para o ouro e outra para o Wumpus.
+        max_pit_count = self.free_cells() - 2
+        if self.pit_count is not None and not 0 <= self.pit_count <= max_pit_count:
             raise ValueError(
-                f"pit_count deve estar entre 0 e {self.free_cells() - 1}, recebido {self.pit_count}")
+                f"pit_count deve estar entre 0 e {max_pit_count}, recebido {self.pit_count}"
+            )
 
         if self.wumpus_move_every < 1:
             raise ValueError("wumpus_move_every deve ser pelo menos 1")

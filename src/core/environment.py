@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 
 from src.core.config import WorldConfig
-from src.core.generator import START, WorldLayout, generate_layout
+from src.core.generator import START, WorldLayout, generate_layout, has_safe_path
 from src.core.models import Action, Direction, Percept, Position
 from src.core.percepts import neighbors, percepts_at
 
@@ -166,6 +166,10 @@ class WumpusEnvironment(Environment):
 
     def outcome(self) -> Outcome | None:
         return self._outcome
+
+    def has_safe_path(self) -> bool:
+        """Indica se há caminho seguro até o ouro considerando a posição atual do Wumpus."""
+        return has_safe_path(self._world, self._wumpus_pos)
 
     # ---- regras internas ----
 

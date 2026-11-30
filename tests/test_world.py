@@ -8,10 +8,11 @@ import pytest
 
 from src.core.config import WorldConfig
 from src.core.environment import WumpusEnvironment
-from src.core.generator import generate_layout
+from src.core.generator import START, generate_layout
 from src.core.models import Action
+from src.core.percepts import neighbors
 
-SEEDS = [0, 1, 7, 42, 123, 999]
+SEEDS = [0, 1, 4, 7, 42, 123, 999]
 SIZES = [4, 10, 15]
 
 
@@ -40,3 +41,31 @@ def test_mesma_seed_gera_mesma_sequencia_do_wumpus(seed):
         return posicoes
 
     assert trajetoria_do_wumpus() == trajetoria_do_wumpus()
+
+
+@pytest.mark.parametrize(("seed", "pit_count"), [(4, None), (11, 13)])
+def test_ouro_pode_ser_alcancado_sem_cruzar_pocos(seed, pit_count):
+    config = WorldConfig(size=4, seed=seed, pit_count=pit_count)
+    layout = generate_layout(config)
+
+    reachable = {START}
+    frontier = {START}
+    while frontier:
+        frontier = {
+            neighbor
+            for position in frontier
+            for neighbor in neighbors(position, layout.size)
+            if neighbor not in layout.pits and neighbor not in reachable
+        }
+        reachable.update(frontier)
+
+    assert layout.gold in reachable
+    assert len(layout.pits) == config.resolved_pit_count()
+    special_positions = {START, layout.gold, layout.wumpus}
+    assert len(special_positions) == 3
+    assert layout.pits.isdisjoint(special_positions)
+
+
+def test_config_rejeita_pocos_que_deixariam_uma_celula_para_ouro_e_wumpus():
+    with pytest.raises(ValueError, match="pit_count"):
+        WorldConfig(size=4, seed=0, pit_count=14)

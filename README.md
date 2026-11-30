@@ -153,10 +153,11 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** ter um mundo de Wumpus jogável e reproduzível por script, sem interface.
   
+
   - [x] **1.1** `WorldConfig`: tamanho da grade, quantidade de poços **ou** proporção, e *seed* opcional.
   - [x] **1.2** Gerador usando uma instância própria de `random.Random(seed)`, nunca o `random` global. Se não houver seed, sortear uma e guardá-la na config.
   - [x] **1.3** Regras de posicionamento: início livre de poço e Wumpus, e ouro fora de poço.
-  - [ ] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
+  - [x] **1.4** Garantir que o mundo seja **solucionável** (o ouro é alcançável sem passar por poço), regenerando de forma determinística se necessário.
   - [x] **1.5** Percepções: brisa, fedor, brilho e grito.
   - [x] **1.6** Ações e física: andar, girar, pegar, **atirar flecha** (uma única, acerta o primeiro Wumpus na linha de tiro) e sair.
   - [x] **1.7** Pontuação e condições de fim de jogo (vitória, morte por poço, morte pelo Wumpus, saída sem ouro).
@@ -188,14 +189,18 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** ter a memória do agente pronta, com `TELL` e `ASK` funcionando.
   
-  - [ ] **3.1** Representação de sentenças: `Literal`, `Clause` e convenção de símbolos (`P_x_y`, `B_x_y`, `S_x_y`, `W_x_y`).
-  - [ ] **3.2** `KnowledgeBase` abstrata com `tell()` e `ask()`, recebendo o motor no construtor.
-  - [ ] **3.3** `LogicalKB`: guarda as cláusulas e gera os axiomas do mundo para qualquer tamanho N×M. Os axiomas são: início seguro, `B ⇔ poço adjacente`, `S ⇔ Wumpus adjacente` e *exatamente um* Wumpus.
-  - [ ] **3.4** `LogicalKB.tell()` traduz percepções em sentenças a cada passo.
-  - [ ] **3.5** `ProbabilisticKB`: variáveis de poço com prior `p`, evidências observadas (brisas, fedores, células visitadas) e construção da rede.
+  - [x] **3.1** Representação de sentenças: `Literal`, `Clause` e convenção de símbolos (`P_x_y`, `B_x_y`, `S_x_y`, `W_x_y`).
+  - [x] **3.2** `KnowledgeBase` abstrata com `tell()` e `ask()`, recebendo o motor no construtor.
+  - [x] **3.3** `LogicalKB`: guarda as cláusulas e gera os axiomas do mundo para qualquer tamanho N×M. Os axiomas são: início seguro, `B ⇔ poço adjacente`, `S ⇔ Wumpus adjacente` e *exatamente um* Wumpus.
+  - [x] **3.4** `LogicalKB.tell()` traduz percepções em sentenças a cada passo.
+  - [x] **3.5** `ProbabilisticKB`: variáveis de poço com prior `p`, evidências observadas (brisas, fedores, células visitadas) e construção da rede.
   - [ ] **3.6** *(opcional)* Testes com o cenário clássico do AIMA (mundo 4×4). O mesmo exemplo já é coberto pelo teste obrigatório da tarefa 6.5.
-  - [ ] **3.7** **Conhecimento revisável sobre o Wumpus:** como ele se move, separar as cláusulas sobre poços (estáticas, nunca removidas) das cláusulas sobre o Wumpus (reconstruídas a cada vez que o ambiente avisa que ele se moveu). Documentar a estratégia escolhida (ex.: descartar e reconstruir os axiomas do Wumpus vs. indexar no tempo com `W_x_y_t`).
-  
+  - [x] **3.7** **Conhecimento revisável sobre o Wumpus:** como ele se move, separar as cláusulas sobre poços (estáticas, nunca removidas) das cláusulas sobre o Wumpus (reconstruídas a cada vez que o ambiente avisa que ele se moveu). Documentar a estratégia escolhida (ex.: descartar e reconstruir os axiomas do Wumpus vs. indexar no tempo com `W_x_y_t`).
+
+  As bases recebem o motor e as dimensões no construtor. Em cada turno ativo, chame `tell(posição, percepções)` e consulte outra célula com `ask(posição)`. O motor lógico responde se a célula é comprovadamente segura. O motor probabilístico calcula o risco de poço usando priors independentes e uma rede em que a brisa depende dos poços adjacentes.
+
+  Em um turno com `WUMPUS_MOVED`, as bases preservam as evidências de poços e descartam o fedor e as posições antes consideradas livres de Wumpus. Em seguida, registram as percepções da posição atual. As regras de adjacência e de exatamente um Wumpus vivo continuam valendo. Ao ouvir `SCREAM`, a base lógica passa a considerar todas as células livres de Wumpus até o próximo episódio.
+
   ✅ **Pronto quando:** as duas KBs aceitam percepções, entregam a consulta a um motor "dummy", e a `LogicalKB` não mantém crenças obsoletas sobre o Wumpus após ele se mover.
   
   ---

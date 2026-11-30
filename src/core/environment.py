@@ -131,12 +131,13 @@ class WumpusEnvironment(Environment):
         elif action is Action.CLIMB:
             self._climb()
 
+        wumpus_moved = False
         if not self.is_over():
             self._turns += 1
             if self._turns % self._k == 0:
-               self._move_wumpus()
+                wumpus_moved = self._move_wumpus()
 
-        self._last_percepts = self._compute_percepts(screamed)
+        self._last_percepts = self._compute_percepts(screamed, wumpus_moved)
         return list(self._last_percepts)
 
     def agent_position(self) -> Position:
@@ -207,20 +208,22 @@ class WumpusEnvironment(Environment):
                 self._wumpus_pos = None  # Wumpus morto
                 return True
 
-    def _move_wumpus(self) -> None:
-        """Move o Wumpus para uma célula vizinha sem poço. Se ele cair sobre o agente, o agente morre."""
+    def _move_wumpus(self) -> bool:
+        """Move o Wumpus e indica se ele mudou de posição."""
         if self._wumpus_pos is None or self._move_rng is None:
-            return
+            return False
 
         options = [p for p in neighbors(self._wumpus_pos, self._size) if p not in self._world.pits]
         if not options:
-            return
+            return False
 
         self._wumpus_pos = self._move_rng.choice(options)
 
         if self._wumpus_pos == self._pos:
             self._score += DEATH_PENALTY
             self._outcome = Outcome.EATEN_BY_WUMPUS
+
+        return True
 
     def _climb(self) -> None:
         """Sai da caverna. Só tem efeito na célula inicial."""
@@ -232,11 +235,13 @@ class WumpusEnvironment(Environment):
         else:
             self._outcome = Outcome.LEFT_WITHOUT_GOLD
 
-    def _compute_percepts(self, screamed: bool) -> list[Percept]:
+    def _compute_percepts(self, screamed: bool, wumpus_moved: bool = False) -> list[Percept]:
         if self.is_over():
             return []
 
         percepts = percepts_at(self._world, self._pos, self._wumpus_pos, screamed)
+        if wumpus_moved:
+            percepts.append(Percept.WUMPUS_MOVED)
 
         # Depois de pegar o ouro, o brilho some.
         if self._has_gold:

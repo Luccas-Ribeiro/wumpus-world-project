@@ -16,6 +16,18 @@ class Position:
     y: int
 
 
+def neighbors(position: Position, size: int, height: int | None = None) -> list[Position]:
+    """Células adjacentes dentro da grade, sem diagonais."""
+    height = size if height is None else height
+    candidates = [
+        Position(position.x + 1, position.y),
+        Position(position.x - 1, position.y),
+        Position(position.x, position.y + 1),
+        Position(position.x, position.y - 1),
+    ]
+    return [p for p in candidates if 0 <= p.x < size and 0 <= p.y < height]
+
+
 class Direction(Enum):
     """Direção para a qual o agente está virado."""
 
@@ -43,3 +55,4 @@ class Percept(Enum):
     STENCH = "stench"   #percepção adjacente ao Wumpus
     GLITTER = "glitter" #percepção ao haver ouro na célula pisada pelo agente
     SCREAM = "scream"   #percepção quando o Wumpus morre pela flecha
+    WUMPUS_MOVED = "wumpus_moved"  # indica movimento sem revelar a posição

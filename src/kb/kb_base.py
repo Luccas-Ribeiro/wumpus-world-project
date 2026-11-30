@@ -1,36 +1,57 @@
-"""Contrato da base de conhecimento.
-
-O agente só conhece essa interface, então trocar LogicalKB por ProbabilisticKB não exige mudar o agente.
-
-O tipo do retorno de `ask` depende da KB:
-- LogicalKB: bool (a célula é provadamente segura?)
-- ProbabilisticKB: float entre 0 e 1 (probabilidade de poço)
-"""
+"""Contrato e memória de percepções das bases de conhecimento."""
 
 from abc import ABC, abstractmethod
 
+from src.core.generator import START
 from src.core.models import Percept, Position
 
 
-class KnowledgeBase[R](ABC):
-    """Base de conhecimento com TELL e ASK."""
+class KnowledgeBase[R, Engine = object](ABC):
+    """Base de conhecimento com TELL e ASK e um motor de inferência injetado."""
 
-    @abstractmethod
+    def __init__(self, engine: Engine, width: int, height: int | None = None) -> None:
+        self._engine = engine
+        self.width = width
+        self.height = width if height is None else height
+        if self.width < 1 or self.height < 1 or self.width * self.height < 2:
+            raise ValueError("a grade deve ter dimensões positivas e pelo menos duas células")
+
+        self._positions = tuple(
+            Position(x, y) for y in range(self.height) for x in range(self.width)
+        )
+        self._reset_evidence()
+
+    def _reset_evidence(self) -> None:
+        self._visited = {START}
+        self._breezes: dict[Position, bool] = {}
+        self._stenches: dict[Position, bool] = {}
+        self._wumpus_safe = {START}
+        self._wumpus_alive = True
+
+    def _validate_position(self, position: Position) -> None:
+        if not (0 <= position.x < self.width and 0 <= position.y < self.height):
+            raise ValueError(f"posição fora da grade: {position}")
+
     def tell(self, position: Position, percepts: list[Percept]) -> None:
-        """Registra as percepções recebidas na posição atual.
+        """Registra uma observação em uma célula ocupada pelo agente vivo."""
+        self._validate_position(position)
+        self._visited.add(position)
+        self._breezes[position] = Percept.BREEZE in percepts
 
-        Traduz as percepções em conhecimento sobre as células vizinhas.
-        """
-
+        killed = Percept.SCREAM in percepts
+        if killed or Percept.WUMPUS_MOVED in percepts:
+            self._stenches.clear()
+            self._wumpus_safe.clear()
+        if killed:
+            self._wumpus_alive = False
+        if self._wumpus_alive:
+            self._stenches[position] = Percept.STENCH in percepts
+            self._wumpus_safe.add(position)
 
     @abstractmethod
     def ask(self, position: Position) -> R:
-        """Consulta a base sobre a célular `position`
+        """Consulta o motor sobre a posição e devolve a resposta da base."""
 
-        Retorno definido pela subclasse
-        """
-
-
-    @abstractmethod
     def reset(self) -> None:
-        """Descarta todo o conhecimento da KB"""
+        """Restaura as evidências iniciais para um novo episódio."""
+        self._reset_evidence()

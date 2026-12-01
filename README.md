@@ -33,11 +33,11 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 
 | Área | Funcionalidade | Status |
 |------|----------------|:------:|
-| **Mundo** | Tamanho da grade configurável pela interface | [ ] |
-| | Geração aleatória ou por *seed*, com *seed* sempre exibida e reutilizável | [ ] |
-| | Quantidade de poços fixa ou proporcional ao tamanho da grade | [ ] |
-| | **Wumpus móvel**, que se desloca pela caverna ao longo da expedição | [ ] |
-| | **Flecha única** para o agente | [ ] |
+| **Mundo** | Tamanho da grade configurável pela interface | [x] |
+| | Geração aleatória ou por *seed*, com *seed* sempre exibida e reutilizável | [x] |
+| | Quantidade de poços fixa ou proporcional ao tamanho da grade | [x] |
+| | **Wumpus móvel**, que se desloca pela caverna ao longo da expedição | [x] |
+| | **Flecha única** para o agente | [x] |
 | **Agentes lógicos** | Base de conhecimento com `TELL` / `ASK` | [ ] |
 | | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [ ] |
 | **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [ ] |

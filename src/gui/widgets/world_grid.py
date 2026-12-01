@@ -167,25 +167,25 @@ class WorldGridWidget(Widget):
 
     def __init__(self, size: int, *, id: str | None = None) -> None:
         super().__init__(id=id)
-        self._size = size
+        self._grid_size = size
         self._cells: dict[Position, CellWidget] = {}
 
     @property
     def grid_size(self) -> int:
-        return self._size
+        return self._grid_size
 
     def compose(self) -> ComposeResult:
         # y decrescente para que (0, 0) fique no canto inferior esquerdo.
-        for y in reversed(range(self._size)):
-            for x in range(self._size):
+        for y in reversed(range(self._grid_size)):
+            for x in range(self._grid_size):
                 pos = Position(x, y)
                 cell = CellWidget(pos, id=f"cell-{x}-{y}")
                 self._cells[pos] = cell
                 yield cell
 
     def on_mount(self) -> None:
-        self.styles.grid_size_columns = self._size
-        self.styles.grid_size_rows = self._size
+        self.styles.grid_size_columns = self._grid_size
+        self.styles.grid_size_rows = self._grid_size
 
     def cell_at(self, position: Position) -> CellWidget:
         return self._cells[position]

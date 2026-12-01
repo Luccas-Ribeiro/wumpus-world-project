@@ -33,7 +33,7 @@ class ConfigurationScreen(Screen[None]):
     }
 
     #config-scroll {
-        width: 66;
+        width: 74;
         max-width: 96%;
         height: auto;
         max-height: 92%;
@@ -48,6 +48,22 @@ class ConfigurationScreen(Screen[None]):
         text-style: bold;
         color: $accent;
         margin-bottom: 1;
+    }
+
+    .field-row {
+        height: auto;
+        margin-bottom: 1;
+    }
+
+    .field-col {
+        width: 1fr;
+        height: auto;
+        margin-right: 1;
+    }
+
+    .field-col-last {
+        width: 1fr;
+        height: auto;
     }
 
     .field-group {
@@ -77,7 +93,6 @@ class ConfigurationScreen(Screen[None]):
         color: $error;
         text-style: bold;
         height: auto;
-        margin-bottom: 1;
     }
 
     .actions-row {
@@ -115,31 +130,31 @@ class ConfigurationScreen(Screen[None]):
         with VerticalScroll(id="config-scroll"):
             yield Label("Configuração", classes="stage-title")
 
-            with Vertical(classes="field-group"):
-                yield Label(f"Tamanho da grade ({MIN_SIZE} a {MAX_SIZE}):", classes="field-label")
-                yield Input(value=default_size, placeholder=f"{MIN_SIZE}..{MAX_SIZE}", id="size-input")
+            with Horizontal(classes="field-row"):
+                with Vertical(classes="field-col"):
+                    yield Label(f"Grade ({MIN_SIZE} a {MAX_SIZE}):", classes="field-label")
+                    yield Input(value=default_size, placeholder=f"{MIN_SIZE}..{MAX_SIZE}", id="size-input")
+                with Vertical(classes="field-col-last"):
+                    yield Label("Mover Wumpus a cada k turnos:", classes="field-label")
+                    yield Input(value=default_k, placeholder="1", id="wumpus-k-input")
 
-            with Vertical(classes="field-group"):
-                yield Label("Modo de poços:", classes="field-label")
-                yield Select(
-                    PIT_MODE_OPTIONS,
-                    value=default_pit_mode,
-                    allow_blank=False,
-                    id="pit-mode-select",
-                )
-
-            with Vertical(classes="field-group"):
-                pit_label = (
-                    "Proporção de poços (ex.: 0.2):"
-                    if default_pit_mode == PitMode.RATIO.value
-                    else "Quantidade fixa de poços:"
-                )
-                yield Label(pit_label, id="pit-value-label", classes="field-label")
-                yield Input(value=default_pit_value, id="pit-value-input")
-
-            with Vertical(classes="field-group"):
-                yield Label("Mover Wumpus a cada k turnos (k >= 1):", classes="field-label")
-                yield Input(value=default_k, placeholder="1", id="wumpus-k-input")
+            with Horizontal(classes="field-row"):
+                with Vertical(classes="field-col"):
+                    yield Label("Modo de poços:", classes="field-label")
+                    yield Select(
+                        PIT_MODE_OPTIONS,
+                        value=default_pit_mode,
+                        allow_blank=False,
+                        id="pit-mode-select",
+                    )
+                with Vertical(classes="field-col-last"):
+                    pit_label = (
+                        "Proporção de poços (ex.: 0.2):"
+                        if default_pit_mode == PitMode.RATIO.value
+                        else "Quantidade fixa de poços:"
+                    )
+                    yield Label(pit_label, id="pit-value-label", classes="field-label")
+                    yield Input(value=default_pit_value, id="pit-value-input")
 
             with Vertical(classes="field-group"):
                 yield Label("Seed (vazio = aleatória):", classes="field-label")

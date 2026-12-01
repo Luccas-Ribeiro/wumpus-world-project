@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from src.agents.agent_base import Agent
+from src.agents.random_agent import RandomAgent
 from src.core.config import WorldConfig
 from src.core.environment import Outcome
 from src.core.models import Direction
@@ -13,6 +15,21 @@ class ActuatorType(Enum):
 
     HUMAN = "human"
     AGENT_RANDOM = "random"
+
+
+ACTUATOR_LABELS: dict[ActuatorType, str] = {
+    ActuatorType.HUMAN: "Humano (teclado)",
+    ActuatorType.AGENT_RANDOM: "Agente Aleatório",
+}
+
+
+def build_agent(session: "GameSessionConfig") -> Agent | None:
+    """Instancia o agente configurado na sessão, ou None no modo humano."""
+    if session.actuator is ActuatorType.HUMAN:
+        return None
+    if session.actuator is ActuatorType.AGENT_RANDOM:
+        return RandomAgent(seed=session.world.seed)
+    raise ValueError(f"Atuador não suportado: {session.actuator}")
 
 
 class PitMode(Enum):

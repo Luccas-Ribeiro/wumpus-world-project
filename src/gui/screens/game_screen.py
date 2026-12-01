@@ -1,4 +1,4 @@
-"""Tela de execução da partida: modo humano, RichLog, seed e modo claro (Tasks 2.4, 2.6, 2.7)."""
+"""Tela de execução da partida: modos humano e agente, RichLog, seed e modo claro (Tasks 2.4–2.7)."""
 
 from collections.abc import Mapping
 
@@ -6,14 +6,26 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, ScrollableContainer, Vertical
 from textual.screen import Screen
+from textual.timer import Timer
 from textual.widgets import Button, Footer, Header, Label, RichLog
 
+from src.agents.agent_base import Agent
 from src.core.environment import TURN_ORDER, WumpusEnvironment
 from src.core.generator import START
 from src.core.models import Action, Direction, Percept, Position
-from src.gui.state import ActuatorType, GameResult, GameSessionConfig
+from src.gui.state import (
+    ACTUATOR_LABELS,
+    ActuatorType,
+    GameResult,
+    GameSessionConfig,
+    build_agent,
+)
 from src.gui.widgets.status_panel import DIRECTION_LABELS, StatusPanel
 from src.gui.widgets.world_grid import WorldGridWidget
+
+_MIN_STEP_DELAY = 0.05
+_MAX_STEP_DELAY = 3.0
+_DEFAULT_AUTO_DELAY = 0.5
 
 ACTION_LABELS: dict[Action, str] = {
     Action.FORWARD: "Andar para frente",
@@ -61,6 +73,10 @@ class GameScreen(Screen[None]):
         Binding("e", "grab", "Pegar", priority=True),
         Binding("g", "climb", "Sair", priority=True),
         Binding("l", "toggle_light_mode", "Modo claro", priority=True),
+        Binding("space", "agent_step_or_toggle", "Passo / Pausar", priority=True),
+        Binding("plus", "speed_faster", "Mais rápido", show=False, priority=True),
+        Binding("equals_sign", "speed_faster", "Mais rápido", show=False, priority=True),
+        Binding("minus", "speed_slower", "Mais lento", show=False, priority=True),
     ]
 
     DEFAULT_CSS = """
@@ -125,6 +141,12 @@ class GameScreen(Screen[None]):
         self._session = session
         self._env = WumpusEnvironment()
         self._env.reset(session.world)
+        self._agent: Agent | None = build_agent(session)
+        if self._agent is not None:
+            self._agent.reset(session.world.size)
+        self._step_delay: float | None = session.step_delay
+        self._auto_running: bool = False
+        self._auto_timer: Timer | None = None
         self._visited: set[Position] = {START}
         self._known_percepts: dict[Position, set[Percept]] = {
             START: set(self._env.percepts()),
@@ -145,7 +167,20 @@ class GameScreen(Screen[None]):
     def light_mode(self) -> bool:
         return self._light_mode
 
+    @property
+    def is_agent_mode(self) -> bool:
+        return self._agent is not None
+
+    @property
+    def auto_running(self) -> bool:
+        return self._auto_running
+
+    @property
+    def step_delay(self) -> float | None:
+        return self._step_delay
+
     def compose(self) -> ComposeResult:
+        actuator_label = ACTUATOR_LABELS[self._session.actuator]
         yield Header()
         with Horizontal(id="game-layout"):
             with Vertical(id="board-column"):
@@ -153,21 +188,41 @@ class GameScreen(Screen[None]):
                 with ScrollableContainer(id="grid-scroll"):
                     yield WorldGridWidget(self._session.world.size, id="world-grid")
             with Vertical(id="side-column"):
-                yield StatusPanel(self._session.world.seed, id="status-panel")
+                yield StatusPanel(
+                    self._session.world.seed,
+                    actuator_label=actuator_label,
+                    is_agent=self.is_agent_mode,
+                    id="status-panel",
+                )
                 yield Label("Log de Percepções e Ações", id="log-title")
                 yield RichLog(id="event-log", markup=True, wrap=True, highlight=False)
                 yield Button("Encerrar partida", id="finish-game", variant="warning")
         yield Footer()
 
     def on_mount(self) -> None:
-        self._refresh_ui()
         log = self.query_one("#event-log", RichLog)
         world = self._session.world
         log.write(
             f"[bold cyan]Partida iniciada[/] · Grade {world.size}x{world.size} "
             f"· Poços: {world.resolved_pit_count()} · Seed: [bold]{world.seed}[/]"
         )
+        if self._agent is not None:
+            if self._step_delay is not None:
+                self._start_auto_timer()
+                log.write(
+                    f"[bold green]{self._agent.name}[/] · Modo automático "
+                    f"({self._step_delay:.2f}s/passo) · [dim]Espaço pausa/retoma[/]"
+                )
+            else:
+                log.write(
+                    f"[bold green]{self._agent.name}[/] · Modo passo a passo "
+                    f"· [dim]Pressione Espaço para avançar[/]"
+                )
         log.write(f"[dim]Início (0, 0)[/] → {self._format_percepts(self._env.percepts())}")
+        self._refresh_ui()
+
+    def on_unmount(self) -> None:
+        self._stop_auto_timer()
 
     def apply_heatmap(self, risks: Mapping[Position, float] | None) -> None:
         """Atualiza o heatmap dinâmico da grade (usado pelo agente probabilístico)."""
@@ -232,6 +287,70 @@ class GameScreen(Screen[None]):
         log = self.query_one("#event-log", RichLog)
         estado = "LIGADO (mapa revelado)" if self._light_mode else "DESLIGADO (às cegas)"
         log.write(f"[bold magenta]Modo claro:[/] {estado}")
+
+    # ---- controles do modo agente (Task 2.5) ----
+
+    def action_agent_step_or_toggle(self) -> None:
+        if self._agent is None or self._finished or self._env.is_over():
+            return
+
+        if self._step_delay is None:
+            self._agent_step()
+            return
+
+        log = self.query_one("#event-log", RichLog)
+        if self._auto_running:
+            self._stop_auto_timer()
+            log.write("[yellow]Execução automática pausada.[/]")
+        else:
+            self._start_auto_timer()
+            log.write(f"[green]Execução automática retomada ({self._step_delay:.2f}s/passo).[/]")
+        self._refresh_ui()
+
+    def action_speed_faster(self) -> None:
+        if self._agent is None or self._finished:
+            return
+        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
+        self._step_delay = max(_MIN_STEP_DELAY, round(current * 0.75, 2))
+        if self._auto_running:
+            self._start_auto_timer()
+        self.query_one("#event-log", RichLog).write(
+            f"[dim]Velocidade ajustada: {self._step_delay:.2f}s/passo[/]"
+        )
+        self._refresh_ui()
+
+    def action_speed_slower(self) -> None:
+        if self._agent is None or self._finished:
+            return
+        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
+        self._step_delay = min(_MAX_STEP_DELAY, round(current * 1.25, 2))
+        if self._auto_running:
+            self._start_auto_timer()
+        self.query_one("#event-log", RichLog).write(
+            f"[dim]Velocidade ajustada: {self._step_delay:.2f}s/passo[/]"
+        )
+        self._refresh_ui()
+
+    def _start_auto_timer(self) -> None:
+        self._stop_auto_timer()
+        if self._step_delay is None or self._finished or self._env.is_over():
+            return
+        self._auto_running = True
+        self._auto_timer = self.set_interval(self._step_delay, self._agent_step)
+
+    def _stop_auto_timer(self) -> None:
+        if self._auto_timer is not None:
+            self._auto_timer.stop()
+            self._auto_timer = None
+        self._auto_running = False
+
+    def _agent_step(self) -> None:
+        if self._agent is None or self._finished or self._env.is_over():
+            self._stop_auto_timer()
+            return
+        percepts = self._env.percepts()
+        action = self._agent.act(percepts)
+        self._execute_actions([action])
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "copy-seed":
@@ -304,6 +423,15 @@ class GameScreen(Screen[None]):
             return "[dim]Sem percepções[/]"
         return ", ".join(PERCEPT_RICH[p] for p in percepts)
 
+    def _execution_label(self) -> str | None:
+        if self._agent is None:
+            return None
+        if self._step_delay is None:
+            return "Passo a passo (Espaço)"
+        if self._auto_running:
+            return f"Automático ({self._step_delay:.2f}s)"
+        return f"Pausado ({self._step_delay:.2f}s)"
+
     def _refresh_ui(self) -> None:
         grid = self.query_one("#world-grid", WorldGridWidget)
         grid.refresh_from_env(
@@ -318,11 +446,13 @@ class GameScreen(Screen[None]):
             self._env,
             light_mode=self._light_mode,
             visited_count=len(self._visited),
+            execution_label=self._execution_label(),
         )
 
     def _finish_game(self) -> None:
         if self._finished:
             return
+        self._stop_auto_timer()
         self._finished = True
         result = GameResult(
             session=self._session,

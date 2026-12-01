@@ -12,7 +12,7 @@ from src.core.config import (
     WorldConfig,
     random_seed,
 )
-from src.gui.state import ActuatorType, GameSessionConfig, PitMode
+from src.gui.state import ACTUATOR_LABELS, ActuatorType, GameSessionConfig, PitMode
 
 PIT_MODE_OPTIONS: list[tuple[str, str]] = [
     ("Proporção (0.0 a 1.0)", PitMode.RATIO.value),
@@ -20,7 +20,7 @@ PIT_MODE_OPTIONS: list[tuple[str, str]] = [
 ]
 
 ACTUATOR_OPTIONS: list[tuple[str, str]] = [
-    ("Humano (teclado)", ActuatorType.HUMAN.value),
+    (ACTUATOR_LABELS[actuator], actuator.value) for actuator in ActuatorType
 ]
 
 
@@ -120,10 +120,11 @@ class ConfigurationScreen(Screen[None]):
 
         default_k = str(initial.world.wumpus_move_every) if initial else "1"
         default_seed = str(initial.world.seed) if initial else ""
-        default_actuator = (
-            initial.actuator.value
-            if initial and initial.actuator is ActuatorType.HUMAN
-            else ActuatorType.HUMAN.value
+        default_actuator = initial.actuator.value if initial else ActuatorType.HUMAN.value
+        default_speed = (
+            str(initial.step_delay)
+            if initial and initial.step_delay is not None
+            else ""
         )
 
         yield Header()
@@ -162,14 +163,22 @@ class ConfigurationScreen(Screen[None]):
                     yield Input(value=default_seed, placeholder="Aleatória", id="seed-input")
                     yield Button("Sortear", id="randomize-seed", variant="default")
 
-            with Vertical(classes="field-group"):
-                yield Label("Atuador:", classes="field-label")
-                yield Select(
-                    ACTUATOR_OPTIONS,
-                    value=default_actuator,
-                    allow_blank=False,
-                    id="actuator-select",
-                )
+            with Horizontal(classes="field-row"):
+                with Vertical(classes="field-col"):
+                    yield Label("Atuador:", classes="field-label")
+                    yield Select(
+                        ACTUATOR_OPTIONS,
+                        value=default_actuator,
+                        allow_blank=False,
+                        id="actuator-select",
+                    )
+                with Vertical(classes="field-col-last"):
+                    yield Label("Velocidade (s/passo, vazio = manual):", classes="field-label")
+                    yield Input(
+                        value=default_speed,
+                        placeholder="Passo a passo",
+                        id="speed-input",
+                    )
 
             yield Label("", id="config-error")
 
@@ -270,11 +279,24 @@ class ConfigurationScreen(Screen[None]):
         actuator_val = self.query_one("#actuator-select", Select).value
         actuator = ActuatorType(str(actuator_val))
 
+        speed_raw = self.query_one("#speed-input", Input).value.strip()
+        step_delay: float | None = None
+        if speed_raw:
+            try:
+                step_delay = float(speed_raw.replace(",", "."))
+            except ValueError as exc:
+                raise ValueError(
+                    "Velocidade deve ser um número em segundos (ex.: 0.5) ou vazio para passo a passo."
+                ) from exc
+            if step_delay <= 0:
+                raise ValueError("Velocidade deve ser maior que zero (ex.: 0.25).")
+
         return GameSessionConfig(
             world=world,
             actuator=actuator,
             pit_mode=pit_mode,
             pit_ratio=pit_ratio,
+            step_delay=step_delay,
         )
 
     def _try_start(self) -> None:

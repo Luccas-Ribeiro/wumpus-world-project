@@ -67,11 +67,25 @@ class StatusPanel(Vertical):
     }
     """
 
-    def __init__(self, seed: int, *, id: str | None = None) -> None:
+    def __init__(
+        self,
+        seed: int,
+        *,
+        actuator_label: str = "Humano (teclado)",
+        is_agent: bool = False,
+        id: str | None = None,
+    ) -> None:
         super().__init__(id=id)
         self._seed = seed
+        self._actuator_label = actuator_label
+        self._is_agent = is_agent
 
     def compose(self) -> ComposeResult:
+        controls_hint = (
+            "Controles: Espaço passo/pausar · +/- velocidade · L modo claro"
+            if self._is_agent
+            else "Controles: WASD mirar · Setas mover · F atirar · E pegar · G sair · L modo claro"
+        )
         yield Label("Status da Partida", classes="status-heading")
         with Horizontal(classes="seed-row"):
             yield Label(f"Seed: {self._seed}", id="seed-label")
@@ -80,7 +94,7 @@ class StatusPanel(Vertical):
         yield Static("", id="percepts-summary", classes="status-line")
         yield Static(
             "Legenda: ▲▶▼◀ Agente · W Wumpus · P Poço · ★ Ouro · S Início · ~ Brisa · ! Fedor\n"
-            "Controles: WASD mirar · Setas mover · F atirar · E pegar · G sair · L modo claro",
+            f"{controls_hint}",
             id="controls-legend",
             classes="legend",
         )
@@ -91,13 +105,16 @@ class StatusPanel(Vertical):
         *,
         light_mode: bool,
         visited_count: int,
+        execution_label: str | None = None,
     ) -> None:
         pos = env.agent_position()
         direction = DIRECTION_LABELS[env.direction()]
         gold_str = "Sim" if env.has_gold() else "Não"
         mode_str = "Claro (revelado)" if light_mode else "Escuro (às cegas)"
+        exec_line = f"  |  Execução: {execution_label}" if execution_label else ""
 
         metrics = (
+            f"Atuador: {self._actuator_label}{exec_line}\n"
             f"Pontuação: {env.score()}  |  Turno: {env.turns()}\n"
             f"Posição: ({pos.x}, {pos.y})  |  Direção: {direction}\n"
             f"Flecha: {env.arrows_left()}  |  Ouro: {gold_str}  |  Visitadas: {visited_count}\n"

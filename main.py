@@ -1,4 +1,4 @@
-from src.gui.view import WumpusApp
+from src.gui.app import WumpusApp
 
 
 if __name__ == "__main__":

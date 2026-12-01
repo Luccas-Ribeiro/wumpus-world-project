@@ -225,12 +225,12 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   **Objetivo:** poder jogar e enxergar o mundo. A interface também vira a principal ferramenta de depuração das fases seguintes.
   
   - [x] **2.1** Esqueleto do app Textual com navegação entre telas: Configuração → Jogo → Resultado.
-  - [ ] **2.2** Tela de configuração: tamanho da grade, poços (quantidade ou proporção), seed (aleatória ou digitada) e seletor de atuador.
-  - [ ] **2.3** Widget da grade: agente com direção, poço, Wumpus, ouro, indicadores de brisa e fedor, células visitadas e não visitadas. Cada célula deve aceitar uma **cor de fundo dinâmica**, já preparando o heatmap da Fase 6.
-  - [ ] **2.4** Modo humano: controle por teclado, painel com percepções atuais, pontuação e flecha restante.
-  - [ ] **2.5** Modo agente (passo a passo): uma tecla (ex.: espaço) avança uma ação do agente por vez. A cada passo, a percepção e a ação são adicionadas a um `RichLog` na lateral, para acompanhar o raciocínio em tempo real. Incluir também um modo automático com controle de velocidade.
-  - [ ] **2.6** Exibir a seed da partida, com opção de copiar e de reutilizá-la na próxima.
-  - [ ] **2.7** *(opcional, mas recomendado agora)* Alternância "mundo claro / escuro". No claro, o usuário vê tudo, enquanto o agente continua às cegas.
+  - [x] **2.2** Tela de configuração: tamanho da grade, poços (quantidade ou proporção), seed (aleatória ou digitada) e seletor de atuador.
+  - [x] **2.3** Widget da grade: agente com direção, poço, Wumpus, ouro, indicadores de brisa e fedor, células visitadas e não visitadas. Cada célula deve aceitar uma **cor de fundo dinâmica**, já preparando o heatmap da Fase 6.
+  - [x] **2.4** Modo humano: controle por teclado, painel com percepções atuais, pontuação e flecha restante.
+  - [x] **2.5** Modo agente (passo a passo): uma tecla (ex.: espaço) avança uma ação do agente por vez. A cada passo, a percepção e a ação são adicionadas a um `RichLog` na lateral, para acompanhar o raciocínio em tempo real. Incluir também um modo automático com controle de velocidade.
+  - [x] **2.6** Exibir a seed da partida, com opção de copiar e de reutilizá-la na próxima.
+  - [x] **2.7** *(opcional, mas recomendado agora)* Alternância "mundo claro / escuro". No claro, o usuário vê tudo, enquanto o agente continua às cegas.
   
   ✅ **Pronto quando:** uma pessoa joga uma partida completa pela interface e consegue refazer o mesmo mundo pela seed.
   

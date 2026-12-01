@@ -13,6 +13,9 @@ from src.core.models import Direction, Percept, Position
 from src.core.percepts import percepts_at
 from src.gui.state import CellViewState
 
+CELL_WIDTH = 7
+CELL_HEIGHT = 4
+
 DIRECTION_SYMBOL: dict[Direction, str] = {
     Direction.NORTH: "▲",
     Direction.EAST: "▶",
@@ -90,7 +93,7 @@ class CellWidget(Static):
     DEFAULT_CSS = """
     CellWidget {
         width: 7;
-        height: 3;
+        height: 4;
         content-align: center middle;
         text-align: center;
         border: tall $panel;
@@ -186,6 +189,8 @@ class WorldGridWidget(Widget):
     def on_mount(self) -> None:
         self.styles.grid_size_columns = self._grid_size
         self.styles.grid_size_rows = self._grid_size
+        self.styles.width = self._grid_size * CELL_WIDTH + 2
+        self.styles.height = self._grid_size * CELL_HEIGHT + 2
 
     def cell_at(self, position: Position) -> CellWidget:
         return self._cells[position]

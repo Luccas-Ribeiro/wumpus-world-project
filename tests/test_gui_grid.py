@@ -40,6 +40,10 @@ def test_grade_posiciona_origem_no_canto_inferior_esquerdo():
             cells = list(grid.query(CellWidget))
 
             assert len(cells) == 16
+            assert grid.region.width == 4 * 7 + 2
+            assert grid.region.height == 4 * 4 + 2
+            assert cells[0].region.width == 7
+            assert cells[0].region.height == 4
             assert cells[0].position == Position(0, 3)   # topo esquerdo
             assert cells[3].position == Position(3, 3)   # topo direito
             assert cells[12].position == Position(0, 0)  # canto inferior esquerdo (START)

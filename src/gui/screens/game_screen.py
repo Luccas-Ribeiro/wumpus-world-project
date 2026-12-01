@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Center, Horizontal, ScrollableContainer, Vertical
+from textual.containers import Horizontal, ScrollableContainer, Vertical
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Label, RichLog
 
@@ -93,6 +93,7 @@ class GameScreen(Screen[None]):
     #grid-scroll {
         width: 1fr;
         height: 1fr;
+        align: center middle;
     }
 
     #side-column {
@@ -150,8 +151,7 @@ class GameScreen(Screen[None]):
             with Vertical(id="board-column"):
                 yield Label("Jogo", id="board-title", classes="stage-title")
                 with ScrollableContainer(id="grid-scroll"):
-                    with Center():
-                        yield WorldGridWidget(self._session.world.size, id="world-grid")
+                    yield WorldGridWidget(self._session.world.size, id="world-grid")
             with Vertical(id="side-column"):
                 yield StatusPanel(self._session.world.seed, id="status-panel")
                 yield Label("Log de Percepções e Ações", id="log-title")
@@ -210,6 +210,9 @@ class GameScreen(Screen[None]):
 
     def action_shoot(self) -> None:
         if not self._can_human_act():
+            return
+        if self._env.arrows_left() == 0:
+            self.query_one("#event-log", RichLog).write("[dim]Você não tem mais flechas.[/]")
             return
         self._execute_actions([Action.SHOOT])
 

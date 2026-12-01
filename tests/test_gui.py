@@ -111,10 +111,15 @@ def test_controles_humanos_wasd_setas_f_e_g_e_richlog():
             assert game.env.direction() is Direction.NORTH
             assert game.env.agent_position() == Position(0, 0)
 
-            # F dispara a flecha.
+            # F dispara a flecha; tentar atirar novamente sem flecha não gasta turno nem pontos.
             assert game.env.arrows_left() == 1
             await pilot.press("f")
             assert game.env.arrows_left() == 0
+            score_after_shot = game.env.score()
+            turns_after_shot = game.env.turns()
+            await pilot.press("f")
+            assert game.env.score() == score_after_shot
+            assert game.env.turns() == turns_after_shot
 
             # E tenta pegar ouro (executa GRAB sem erro).
             turns_before_grab = game.env.turns()

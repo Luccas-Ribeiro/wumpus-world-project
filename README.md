@@ -38,7 +38,7 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | | Quantidade de poços fixa ou proporcional ao tamanho da grade | [x] |
 | | **Wumpus móvel**, que se desloca pela caverna ao longo da expedição | [x] |
 | | **Flecha única** para o agente | [x] |
-| **Agentes lógicos** | Base de conhecimento com `TELL` / `ASK` | [ ] |
+| **Agentes lógicos** | Base de conhecimento com `TELL` / `ASK` | [x] |
 | | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [ ] |
 | **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [ ] |
 | | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [ ] |
@@ -55,11 +55,11 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 
 **Decisões de projeto:**
 
-* `KnowledgeBase` é uma **classe abstrata** que define apenas o contrato `tell()` / `ask()`. Ela tem duas implementações concretas: `LogicalKB` e `ProbabilisticKB`.
+* `KnowledgeBase` é uma **classe abstrata** que define o contrato `tell()` / `ask()` / `reset()` e centraliza a memória compartilhada de percepções. Ela tem duas implementações concretas: `LogicalKB` e `ProbabilisticKB`.
 * O motor de inferência é **injetado** na KB (padrão *Strategy*). Assim a interface troca o motor sem mexer no agente.
 * O agente **nunca acessa o ambiente diretamente**. Ele só recebe percepções, então o modo "mundo claro" é só uma opção de visualização da GUI.
 * A GUI não contém regras do jogo. Ela apenas lê o estado do ambiente e do agente.
-* Como o **Wumpus se move**, o conhecimento sobre ele fica separado do conhecimento sobre os poços: as crenças sobre a posição do Wumpus precisam ser **revisadas a cada vez que ele se move**, enquanto os poços continuam estáticos. Isso vale tanto para a `LogicalKB` (cláusulas indexadas no tempo) quanto, de forma mais simples, para a `ProbabilisticKB`.
+* Como o **Wumpus se move**, o conhecimento sobre ele fica separado do conhecimento sobre os poços: as crenças sobre a posição do Wumpus são **revisadas a cada vez que ele se move** (descarte seletivo das evidências de fedor e ausência de Wumpus, reconstruindo a partir da percepção atual), enquanto os poços continuam estáticos. Isso vale tanto para a `LogicalKB` quanto para a `ProbabilisticKB`.
 
 ### Motores de inferência
 
@@ -242,8 +242,8 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   - [x] **3.1** Representação de sentenças com `sympy`: símbolos (`Symbol`) e conectivos (`Not`, `Or`, `And`, `Equivalent`), com a convenção `P_x_y`, `B_x_y`, `S_x_y`, `W_x_y`.
   - [x] **3.2** `KnowledgeBase` abstrata com `tell()` e `ask()`, recebendo o motor no construtor.
-  - [x] **3.3** `LogicalKB`: guarda as cláusulas e gera os axiomas do mundo para qualquer tamanho N×M. Os axiomas são: início seguro, `B ⇔ poço adjacente`, `S ⇔ Wumpus adjacente` e *exatamente um* Wumpus.
-  - [x] **3.4** `LogicalKB.tell()` traduz percepções em sentenças a cada passo.
+  - [x] **3.3** `LogicalKB`: guarda as sentenças proposicionais (`sympy`) e gera os axiomas do mundo para qualquer tamanho N×M. Os axiomas são: início seguro, `B ⇔ poço adjacente`, `S ⇔ Wumpus adjacente` e *exatamente um* Wumpus.
+  - [x] **3.4** `tell()` + `LogicalKB`: registra as percepções a cada passo e as traduz em sentenças `sympy` (separando poços estáticos e Wumpus revisável).
   - [x] **3.5** `ProbabilisticKB`: variáveis de poço com prior `p`, evidências observadas (brisas, fedores, células visitadas) e construção da rede.
   - [ ] **3.6** *(opcional)* Testes com o cenário clássico do AIMA (mundo 4×4). O mesmo exemplo já é coberto pelo teste obrigatório da tarefa 6.5.
   - [x] **3.7** **Conhecimento revisável sobre o Wumpus:** como ele se move, separar as cláusulas sobre poços (estáticas, nunca removidas) das cláusulas sobre o Wumpus (reconstruídas a cada vez que o ambiente avisa que ele se moveu). Documentar a estratégia escolhida (ex.: descartar e reconstruir os axiomas do Wumpus vs. indexar no tempo com `W_x_y_t`).

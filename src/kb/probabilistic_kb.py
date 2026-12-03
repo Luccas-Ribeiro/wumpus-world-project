@@ -7,7 +7,7 @@ from types import MappingProxyType
 from src.core.config import DEFAULT_PIT_RATIO
 from src.core.generator import START
 from src.core.models import Position, neighbors
-from src.inference.base import ProbabilistEngine
+from src.inference.base import ProbabilisticEngine
 from src.kb.kb_base import KnowledgeBase
 
 
@@ -23,12 +23,12 @@ class PitBreezeNetwork:
         return float(any(pits[parent] for parent in self.breeze_parents[position]))
 
 
-class ProbabilisticKB(KnowledgeBase[float, ProbabilistEngine]):
+class ProbabilisticKB(KnowledgeBase[float, ProbabilisticEngine]):
     """Fornece a rede e as evidências de cada episódio ao motor probabilístico."""
 
     def __init__(
         self,
-        engine: ProbabilistEngine,
+        engine: ProbabilisticEngine,
         width: int,
         height: int | None = None,
         *,

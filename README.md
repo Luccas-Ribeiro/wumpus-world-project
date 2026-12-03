@@ -25,7 +25,7 @@ O foco do trabalho é **comparar formas de raciocinar sob incerteza**. O mesmo m
 
 Tudo é configurável e executado por uma interface de terminal construída com [Textual](https://textual.textualize.io), e os resultados podem ser comparados com gráficos e estatísticas.
 
-**Tecnologias:** Python · Textual · pytest
+**Tecnologias:** Python · Textual · sympy · pytest  
 
 ---
 
@@ -240,7 +240,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** ter a memória do agente pronta, com `TELL` e `ASK` funcionando.
   
-  - [x] **3.1** Representação de sentenças: `Literal`, `Clause` e convenção de símbolos (`P_x_y`, `B_x_y`, `S_x_y`, `W_x_y`).
+  - [x] **3.1** Representação de sentenças com `sympy`: símbolos (`Symbol`) e conectivos (`Not`, `Or`, `And`, `Equivalent`), com a convenção `P_x_y`, `B_x_y`, `S_x_y`, `W_x_y`.
   - [x] **3.2** `KnowledgeBase` abstrata com `tell()` e `ask()`, recebendo o motor no construtor.
   - [x] **3.3** `LogicalKB`: guarda as cláusulas e gera os axiomas do mundo para qualquer tamanho N×M. Os axiomas são: início seguro, `B ⇔ poço adjacente`, `S ⇔ Wumpus adjacente` e *exatamente um* Wumpus.
   - [x] **3.4** `LogicalKB.tell()` traduz percepções em sentenças a cada passo.

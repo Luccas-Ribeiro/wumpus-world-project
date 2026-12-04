@@ -42,13 +42,13 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [ ] |
 | **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [ ] |
 | | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [ ] |
-| **Interface** | Escolha do atuador (você ou um agente) | [ ] |
-| | Avanço da simulação por tecla, com percepções e ações exibidas em log lateral a cada passo | [ ] |
+| **Interface** | Escolha do atuador (você ou um agente) | [x] |
+| | Avanço da simulação por tecla, com percepções e ações exibidas em log lateral a cada passo | [x] |
 | | Tela de benchmark: mesma configuração e mesmas seeds para todos os agentes | [ ] |
 | | Métricas comparáveis: vitória, pontuação (média e desvio), mortes por poço e por Wumpus, tempo por decisão | [ ] |
 | | Limite de passos e de tempo por decisão, para nenhum motor travar o benchmark | [ ] |
 | | Gráficos comparativos e histórico de benchmarks salvos | [ ] |
-| **Opcional** | Modo "mundo claro" (o usuário vê o mundo todo, o agente continua às cegas) | [ ] |
+| **Opcional** | Modo "mundo claro" (o usuário vê o mundo todo, o agente continua às cegas) | [x] |
 
 
 ---
@@ -86,6 +86,7 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | 🦨 Fedor | Célula adjacente ao Wumpus vivo |
 | ✨ Brilho | Célula com ouro |
 | 😱 Grito | O Wumpus foi morto pela flecha |
+| 🐾 Movimento | O Wumpus se moveu neste turno (sem revelar a nova posição) |
 
 * **Ações:** andar para frente, girar à esquerda, girar à direita, pegar o ouro, atirar a flecha **(uma única, obrigatória no escopo)** e sair da caverna.
 * **Pontuação (padrão AIMA):** +1000 por sair com o ouro, −1000 por morrer, −1 por ação e −10 por usar a flecha.
@@ -97,7 +98,6 @@ Toda partida tem uma *seed*. Quando o usuário escolhe "aleatório", o sistema *
 ---
 
 ## Guia de Instalação e Execução
-[Descreva os passos para instalação e execução do projeto. Inclua um passo a passo claro de como utilizar a proposta desenvolvida. Veja o exemplo abaixo.]
 
 ### 1. Instalação das Dependências
 Certifique-se de ter o **Python 3.14+** instalado. Clone o repositório e instale as bibliotecas listadas no `requirements.txt`:
@@ -148,7 +148,8 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   │   ├── config.py              # WorldConfig (tamanho, poços, seed...)
 │   │   ├── generator.py           # Geração do layout (poços, Wumpus, ouro) a partir da seed
 │   │   ├── percepts.py            # Cálculo das percepções locais (função pura)
-│   │   └── environment.py         # Estado do jogo: ações, movimento, flecha e pontuação
+│   │   ├── environment.py         # Estado do jogo: ações, movimento, flecha e pontuação
+│   │   └── records.py             # Registro e recarga de partidas (JSON)
 │   ├── kb/                        # Bases de conhecimento
 │   │   ├── kb_base.py             # KnowledgeBase abstrata (TELL / ASK)
 │   │   ├── logical_kb.py
@@ -157,6 +158,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   │   ├── base.py                # Interfaces dos motores
 │   │   ├── logical/
 │   │   │   ├── cnf.py
+│   │   │   ├── common.py
 │   │   │   ├── dpll.py
 │   │   │   ├── resolution.py
 │   │   │   └── forward_chaining.py
@@ -166,7 +168,6 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   ├── agents/                    # Quem joga
 │   │   ├── agent_base.py
 │   │   ├── random_agent.py        # Baseline para comparação
-│   │   ├── human_agent.py
 │   │   ├── logical_agent.py
 │   │   └── probabilistic_agent.py
 │   ├── simulation/                # Benchmark: execução em lote (sem interface)
@@ -178,6 +179,8 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   │   └── storage.py             # Salva config, resultados e resumo em data/
 │   └── gui/                       # Interface Textual
 │       ├── app.py
+│       ├── state.py               # Contratos de estado entre telas e agentes
+│       ├── view.py                # Montagem da visão da grade para renderização
 │       ├── screens/
 │       │   ├── config_screen.py   # Configuração da partida
 │       │   ├── game_screen.py     # Partida (humano ou agente)
@@ -298,15 +301,15 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** um agente que explora o mundo usando a KB lógica.
   
-  - [ ] **5.1** `Agent` base: o ciclo `percepção → ação`.
-  - [ ] **5.2** Agente aleatório, que serve de **baseline** para as estatísticas.
+  - [x] **5.1** `Agent` base: o ciclo `percepção → ação`.
+  - [x] **5.2** Agente aleatório, que serve de **baseline** para as estatísticas.
   - [ ] **5.3** Agente lógico: faz `TELL` das percepções e `ASK` de quais células são seguras. Mantém a fronteira de células seguras ainda não visitadas.
-  - [ ] **5.4** Planejamento de caminho (BFS ou A\*) apenas por células seguras, considerando orientação e custo de giro.
+  - [ ] **5.4** Planejamento de caminho (BFS ou A\*) apenas por células seguras, considerando orientação e custo de giro, permitindo que apenas o destino seja uma célula incerta quando o fallback arriscado estiver ativo.
   - [ ] **5.5** Política da flecha: `ASK` "o Wumpus está em (x,y)?" e atirar quando a posição for inferida. Como a flecha é única, decidir um critério de confiança mínima antes de atirar.
   - [ ] **5.6** **Wumpus móvel:** ao ser avisado de que o Wumpus se moveu (3.7), o agente deve reconsultar a KB antes de confiar numa célula como "livre de Wumpus", já que esse tipo de inferência pode ter ficado desatualizado. Crenças sobre poços continuam valendo normalmente.
-  - [ ] **5.7** Política de fallback quando não há célula provadamente segura: voltar ao início e sair, ou arriscar. Definir e documentar.
-  - [ ] **5.8** Integrar na GUI: usar o modo passo a passo e o log lateral da Fase 2.5 para exibir a percepção, a consulta feita à KB e a ação escolhida a cada turno.
-  - [ ] **5.9** *(opcional)* Testes: com motor completo e fallback seguro, o agente lógico nunca morre quando existe caminho seguro, mesmo com o Wumpus em movimento.
+  - [ ] **5.7** Política de fallback configurável quando não há célula provadamente segura: suportar **voltar ao início e sair** (conservador) ou **arriscar** (explorar célula incerta).
+  - [ ] **5.8** Integrar na GUI: na tela de configuração, exibir condicionalmente (apenas quando o atuador for o agente lógico) a seleção do motor e da política de fallback; na partida, usar o modo passo a passo e o log lateral da Fase 2.5 para exibir a percepção, a consulta feita à KB e a ação escolhida a cada turno.
+  - [ ] **5.9** *(opcional)* Testes: com motor completo e fallback conservador, o agente lógico nunca entra em célula não provada segura (evitando mortes por poço e por avançar sobre o Wumpus, mesmo com o Wumpus em movimento).
   
   ✅ **Pronto quando:** pela interface dá para escolher o motor e assistir o agente jogar um episódio completo.
   
@@ -322,7 +325,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   - [ ] **6.4** Interface comum `ProbabilisticEngine` e registro de motores para a GUI.
   - [ ] **6.5** **Teste obrigatório** (`tests/test_inference.py`): validar com o exemplo do AIMA (`p = 0,2`, brisas em duas células vizinhas à origem): ≈ 0,31 para `[1,3]` e `[3,1]` e ≈ 0,86 para `[2,2]`. Enumeração e Eliminação devem coincidir.
   - [ ] **6.6** **Wumpus móvel:** como o fedor só reflete a posição do Wumpus no momento da percepção (3.7), a evidência sobre ele deve ser descartada a cada vez que ele se move, mantendo apenas a evidência de poços (estática). Documentar essa simplificação: o heatmap trata o risco de poço, que é estável; o risco de Wumpus é tratado à parte, com a evidência mais recente apenas.
-  - [ ] **6.7** Agente probabilístico: escolhe a célula de menor risco, com limiar de risco configurável, e decide quando atirar com base na probabilidade do Wumpus.
+  - [ ] **6.7** Agente probabilístico: escolhe a célula de menor risco de poço (via `ProbabilisticKB`), com limiar de risco configurável (voltando à saída quando toda a fronteira exceder o limiar), e estima o risco do Wumpus separadamente a partir das evidências recentes de fedor (`kb.stenches`) para decidir quando atirar.
   - [ ] **6.8** **Heatmap em tempo real, embutido na grade:** a cada passo, recalcular `P(Poço_x_y | evidências)` para todas as células e atualizar a cor de fundo do widget da grade (Fase 2.3) proporcionalmente ao risco, sem abrir uma tela separada. Isso é viável porque o widget já é redesenhado a cada turno, então basta mapear probabilidade → cor (ex.: verde a vermelho) e aplicar como estilo da célula.
   - [ ] **6.9** Integrar na GUI: o heatmap aparece ligado durante toda a expedição do agente probabilístico, e desligado nos demais modos.
   
@@ -338,10 +341,10 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   #### 7.A — Runner sem interface (`simulation/`)
   
-  - [ ] **7.A.1** `BenchmarkConfig` (dataclass imutável): tamanho da grade, poços (quantidade ou proporção), quantidade de episódios, lista de seeds, combinações agente + motor, limite de passos por episódio e limite de tempo por decisão. Esse objeto é o contrato entre a GUI e o `simulation/`.
+  - [ ] **7.A.1** `BenchmarkConfig` (dataclass imutável): tamanho da grade, poços (quantidade ou proporção), quantidade de episódios, lista de seeds, combinações agente + motor (incluindo parâmetros específicos, como a política de fallback do lógico e o limiar de risco do probabilístico), limite de passos por episódio e limite de tempo por decisão. Esse objeto é o contrato entre a GUI e o `simulation/`.
   - [ ] **7.A.2** `seeds.py`: gera a lista de seeds **uma única vez** por benchmark (faixa `0..N-1` ou lista explícita). Todos os agentes usam exatamente essa lista.
   - [ ] **7.A.3** `runner.py`: executa os episódios de cada combinação e reporta progresso por callback, para a GUI poder mostrar a barra sem depender do `runner`.
-  - [ ] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), solvabilidade do mundo (has_safe_path) pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
+  - [ ] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), solvabilidade do mundo (`has_safe_path`), pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
   - [ ] **7.A.5** `stats.py`: agregação por combinação agente + motor e por configuração. Inclui taxa de vitória, pontuação média e desvio padrão, taxa de morte por poço e por Wumpus, e tempo médio por decisão. Os resultados também são separados por solvabilidade: vitórias em mundos com caminho seguro são o teto teórico do agente lógico.
   - [ ] **7.A.6** `storage.py`: grava em `data/benchmarks/<timestamp>/` a config (JSON), os resultados por episódio (CSV) e o resumo agregado (JSON).
   - [ ] **7.A.7** *(opcional)* Testes: a mesma config produz os mesmos resultados, e o limite de tempo encerra o episódio sem travar o benchmark.
@@ -350,7 +353,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   #### 7.B — Tela de benchmark na GUI (`gui/screens/`)
   
-  - [ ] **7.B.1** `benchmark_screen.py`: monta o `BenchmarkConfig` com tamanho, poços, número de episódios, faixa de seeds e seleção de agentes e motores. Não contém regra de experimento.
+  - [ ] **7.B.1** `benchmark_screen.py`: monta o `BenchmarkConfig` com tamanho, poços, número de episódios, faixa de seeds e seleção de agentes, motores e suas políticas (ex.: fallback do lógico e limiar de risco do probabilístico). Não contém regra de experimento.
   - [ ] **7.B.2** Execução em *worker* do Textual, com barra de progresso, sem travar a interface.
   - [ ] **7.B.3** `benchmark_results.py`: tabela comparativa por combinação agente + motor, com as métricas do 7.A.5.
   - [ ] **7.B.4** Gráficos comparativos: taxa de vitória, pontuação média e tempo de decisão × tamanho da grade. Decidir entre `plotext` ou widgets próprios do Textual.

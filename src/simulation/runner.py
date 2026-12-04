@@ -1,0 +1,102 @@
+"""Roda os episódios do benchmark sem interface (tarefa 7.A.3).
+
+O progresso é avisado por callback, assim a GUI (7.B) consegue mostrar a
+barra sem o runner saber nada de Textual.
+
+Sobre o limite de tempo por decisão: em Python não dá pra matar uma chamada
+no meio de forma segura, então medimos o tempo de cada act() e, se passou
+do limite, o episódio acaba ali como TIMEOUT. Uma decisão lenta ainda
+termina, mas o benchmark não fica preso num agente lento pelo resto do
+episódio. Os motores lógicos também têm limite próprio (ex.: a Resolução
+desiste depois de 2s).
+"""
+
+import time
+from collections.abc import Callable
+
+from src.agents.agent_base import Agent
+from src.core.environment import WumpusEnvironment
+from src.core.generator import has_safe_path
+from src.simulation.agents import build_agent
+from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
+from src.simulation.metrics import EpisodeOutcome, EpisodeResult
+from src.simulation.seeds import benchmark_seeds
+
+# recebe (episódios terminados, total)
+type ProgressCallback = Callable[[int, int], None]
+
+
+def run_benchmark(
+    config: BenchmarkConfig,
+    on_progress: ProgressCallback | None = None,
+) -> list[EpisodeResult]:
+    """Joga todos os seeds com todos os agentes e devolve um resultado por episódio."""
+    seeds = benchmark_seeds(config)
+    total = len(seeds) * len(config.agents)
+    results: list[EpisodeResult] = []
+    for spec in config.agents:
+        for seed in seeds:
+            agent = build_agent(spec, seed)
+            results.append(run_episode(config, spec, agent, seed))
+            if on_progress is not None:
+                on_progress(len(results), total)
+    return results
+
+
+def _inference_count(agent: Agent) -> int | None:
+    stats = getattr(getattr(agent, "engine", None), "stats", None)
+    return getattr(stats, "inferences", None)
+
+
+def run_episode(config: BenchmarkConfig, spec: AgentSpec, agent: Agent, seed: int) -> EpisodeResult:
+    env = WumpusEnvironment()
+    env.reset(config.world_config(seed))
+    agent.reset(config.size)
+
+    solvable = has_safe_path(env.layout())
+    inferences_before = _inference_count(agent)
+    explored = {env.agent_position()}
+    decision_times: list[float] = []
+    percepts = env.percepts()
+    outcome: EpisodeOutcome | None = None
+
+    while not env.is_over():
+        if len(decision_times) >= config.max_steps:
+            outcome = EpisodeOutcome.STEP_LIMIT
+            break
+
+        start = time.perf_counter()
+        action = agent.act(percepts)
+        elapsed = time.perf_counter() - start
+        decision_times.append(elapsed)
+
+        if config.decision_time_limit is not None and elapsed > config.decision_time_limit:
+            outcome = EpisodeOutcome.TIMEOUT
+            break
+
+        percepts = env.step(action)
+        explored.add(env.agent_position())
+
+    if outcome is None:
+        env_outcome = env.outcome()
+        assert env_outcome is not None  # o laço só sai sem outcome quando o ambiente terminou
+        outcome = EpisodeOutcome.from_environment(env_outcome)
+
+    inferences_after = _inference_count(agent)
+    inferences = (
+        inferences_after - (inferences_before or 0) if inferences_after is not None else None
+    )
+
+    return EpisodeResult(
+        agent=spec.label,
+        seed=seed,
+        outcome=outcome,
+        solvable=solvable,
+        score=env.score(),
+        steps=len(decision_times),
+        arrows_used=1 - env.arrows_left(),
+        cells_explored=len(explored),
+        inferences=inferences,
+        mean_decision_seconds=sum(decision_times) / len(decision_times) if decision_times else 0.0,
+        max_decision_seconds=max(decision_times, default=0.0),
+    )

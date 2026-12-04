@@ -260,15 +260,37 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** três formas de provar a mesma coisa, todas atrás da mesma interface.
   
-  - [ ] **4.1** Conversor para **CNF**: eliminar `⇔` e `⇒`, aplicar De Morgan e distribuir `∨` sobre `∧`. DPLL e Resolução dependem dele.
-  - [ ] **4.2** **DPLL**: propagação de unidade, símbolo puro e *backtracking*. O `entails(KB, α)` é feito checando se `KB ∧ ¬α` é insatisfazível.
-  - [ ] **4.3** **Resolução por refutação**: resolve pares de cláusulas até achar a cláusula vazia, com controle contra explosão.
-  - [ ] **4.4** **Encadeamento para frente**: traduzir as regras do Wumpus para cláusulas de Horn (usar símbolos positivos como `SemPoço_x_y`) e propagar até o ponto fixo.
-  - [ ] **4.5** Interface comum `LogicalEngine` e registro `nome → classe`, para a GUI listar e selecionar os motores.
-  - [ ] **4.6** **Teste obrigatório** (`tests/test_inference.py`): as mesmas consultas devem dar o mesmo resultado em DPLL e Resolução. Documentar onde o Encadeamento é incompleto.
-  - [ ] **4.7** Instrumentação: contar inferências e medir o tempo de cada consulta. Isso alimenta as estatísticas da Fase 7.
+  - [x] **4.1** Conversor para **CNF**: eliminar `⇔` e `⇒`, aplicar De Morgan e distribuir `∨` sobre `∧`. DPLL e Resolução dependem dele.
+  - [x] **4.2** **DPLL**: propagação de unidade, símbolo puro e *backtracking*. O `entails(KB, α)` é feito checando se `KB ∧ ¬α` é insatisfazível.
+  - [x] **4.3** **Resolução por refutação**: resolve pares de cláusulas até achar a cláusula vazia, com controle contra explosão.
+  - [x] **4.4** **Encadeamento para frente**: traduzir as regras do Wumpus para cláusulas de Horn (usar símbolos positivos como `SemPoço_x_y`) e propagar até o ponto fixo.
+  - [x] **4.5** Interface comum `LogicalEngine` e registro `nome → classe`, para a GUI listar e selecionar os motores.
+  - [x] **4.6** **Teste obrigatório** (`tests/test_inference.py`): as mesmas consultas devem dar o mesmo resultado em DPLL e Resolução. Documentar onde o Encadeamento é incompleto.
+  - [x] **4.7** Instrumentação: contar inferências e medir o tempo de cada consulta. Isso alimenta as estatísticas da Fase 7.
   
   ✅ **Pronto quando:** os três motores respondem a um conjunto fixo de consultas de benchmark.
+
+  **Como usar** (`src/inference/logical/`):
+
+  ```python
+  from src.inference.logical import create_logical_engine
+  from src.kb.logical_kb import LogicalKB
+
+  engine = create_logical_engine("DPLL")   # ou "Resolução" / "Encadeamento para frente"
+  kb = LogicalKB(engine, width=4)
+  kb.tell(position, percepts)
+  kb.ask(cell)     # True se a célula com certeza não tem poço nem Wumpus
+  engine.stats     # nº de consultas, inferências, tempo e quantas vezes bateu no limite
+  ```
+
+  **Observações:**
+
+  * A conversão pra CNF (`cnf.py`) foi feita na mão, sem o `sympy.to_cnf`. Cada sentença é convertida uma vez só e fica em cache.
+  * Quando a consulta é um E (como `¬P ∧ ¬W`), cada parte é provada separado. Fica bem mais leve, principalmente na Resolução.
+  * O DPLL só olha as cláusulas que têm a ver com a consulta. Assim, perguntar sobre poço não carrega as ~25 mil cláusulas do Wumpus no 15x15.
+  * A Resolução explode fácil, então ela propaga os fatos da KB antes, usa conjunto de suporte e começa pelas cláusulas menores. Se passar de 20 mil cláusulas novas ou de 2 s, ela desiste e responde "não provado" (`stats.limit_hits`).
+  * O Encadeamento para frente é incompleto, porque não raciocina por casos. Ex. (tem teste): fedor em (1,1) e em (0,2), e como só existe um Wumpus ele tem que estar em (1,2). DPLL e Resolução provam que (2,1) é segura, o Encadeamento não consegue.
+  * Tempo médio por consulta nos nossos testes: ~1 ms no 4x4, ~10 ms no 8x8 e ~150 ms no 15x15 (nos três motores). No 15x15 a maior parte é a KB montando as sentenças de novo a cada consulta.
   
   ---
   

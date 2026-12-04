@@ -28,3 +28,15 @@ class ProbabilisticEngine(ABC):
     @abstractmethod
     def probability_of_pit(self, kb: Any, query: Position) -> float:
         """Probabilidade de a célula `query` conter poço, dada as evidências."""
+
+    def pit_probabilities(self, kb: Any) -> dict[Position, float]:
+        """Probabilidade de poço em todas as células da grade (usada pelo heatmap).
+
+        A implementação padrão consulta célula por célula. Um motor pode
+        sobrescrever este método quando consegue responder tudo de uma vez.
+        """
+        return {
+            Position(x, y): self.probability_of_pit(kb, Position(x, y))
+            for y in range(kb.height)
+            for x in range(kb.width)
+        }

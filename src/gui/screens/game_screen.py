@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, ScrollableContainer, Vertical
@@ -10,6 +11,7 @@ from textual.timer import Timer
 from textual.widgets import Button, Footer, Header, Label, RichLog
 
 from src.agents.agent_base import Agent
+from src.agents.probabilistic_agent import ProbabilisticAgent
 from src.core.environment import TURN_ORDER, WumpusEnvironment
 from src.core.generator import START
 from src.core.models import Action, Direction, Percept, Position
@@ -179,6 +181,11 @@ class GameScreen(Screen[None]):
     def step_delay(self) -> float | None:
         return self._step_delay
 
+    @property
+    def heatmap_enabled(self) -> bool:
+        """O heatmap de risco de poço só existe para o agente probabilístico."""
+        return isinstance(self._agent, ProbabilisticAgent)
+
     def compose(self) -> ComposeResult:
         actuator_label = ACTUATOR_LABELS[self._session.actuator]
         yield Header()
@@ -218,11 +225,22 @@ class GameScreen(Screen[None]):
                     f"[bold green]{self._agent.name}[/] · Modo passo a passo "
                     f"· [dim]Pressione Espaço para avançar[/]"
                 )
+        if self.heatmap_enabled:
+            log.write(
+                "[bold]Heatmap de risco de poço ligado:[/] [green]verde[/] = seguro, "
+                "[yellow]âmbar[/] = incerto, [red]vermelho[/] = provável poço"
+            )
         log.write(f"[dim]Início (0, 0)[/] → {self._format_percepts(self._env.percepts())}")
+        self._update_heatmap()
         self._refresh_ui()
 
     def on_unmount(self) -> None:
         self._stop_auto_timer()
+
+    def _update_heatmap(self) -> None:
+        """Recalcula o heatmap a partir da crença atual do agente probabilístico."""
+        if isinstance(self._agent, ProbabilisticAgent):
+            self.apply_heatmap(self._agent.risk_map())
 
     def apply_heatmap(self, risks: Mapping[Position, float] | None) -> None:
         """Atualiza o heatmap dinâmico da grade (usado pelo agente probabilístico)."""
@@ -350,6 +368,11 @@ class GameScreen(Screen[None]):
             return
         percepts = self._env.percepts()
         action = self._agent.act(percepts)
+        if isinstance(self._agent, ProbabilisticAgent):
+            self._update_heatmap()
+            self.query_one("#event-log", RichLog).write(
+                f"[dim]↳ {escape(self._agent.explanation)}[/]"
+            )
         self._execute_actions([action])
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

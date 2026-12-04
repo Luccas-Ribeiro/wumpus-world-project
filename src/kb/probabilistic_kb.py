@@ -8,6 +8,7 @@ from src.core.config import DEFAULT_PIT_RATIO
 from src.core.generator import START
 from src.core.models import Position, neighbors
 from src.inference.base import ProbabilisticEngine
+from src.inference.probabilistic.wumpus import wumpus_distribution
 from src.kb.kb_base import KnowledgeBase
 
 
@@ -62,7 +63,30 @@ class ProbabilisticKB(KnowledgeBase[float, ProbabilisticEngine]):
         """Presença ou ausência de fedor desde o último movimento do Wumpus."""
         return self._stenches.copy()
 
+    @property
+    def wumpus_alive(self) -> bool:
+        """False depois que o grito confirma a morte do Wumpus."""
+        return self._wumpus_alive
+
+    @property
+    def wumpus_safe_cells(self) -> frozenset[Position]:
+        """Células sabidamente sem Wumpus desde o último movimento dele."""
+        return frozenset(self._wumpus_safe)
+
     def ask(self, position: Position) -> float:
         """Consulta a probabilidade de um poço na posição."""
         self._validate_position(position)
         return self._engine.probability_of_pit(self, position)
+
+    def pit_probabilities(self) -> dict[Position, float]:
+        """Probabilidade de poço em todas as células (base do heatmap)."""
+        return self._engine.pit_probabilities(self)
+
+    def wumpus_probabilities(self) -> dict[Position, float]:
+        """Probabilidade de Wumpus em todas as células, só com a evidência recente."""
+        return wumpus_distribution(self)
+
+    def ask_wumpus(self, position: Position) -> float:
+        """Consulta a probabilidade de o Wumpus estar na posição."""
+        self._validate_position(position)
+        return self.wumpus_probabilities()[position]

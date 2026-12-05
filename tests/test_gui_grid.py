@@ -100,3 +100,28 @@ def test_modo_claro_revela_elementos_sem_marcar_como_visitadas():
             assert grid.cell_at(layout.gold).state.has_gold is True
 
     asyncio.run(run())
+
+
+def test_modo_escuro_nao_revela_wumpus_em_celula_ja_visitada():
+    async def run():
+        config = WorldConfig(size=4, seed=42, pit_count=0)
+        env = WumpusEnvironment()
+        env.reset(config)
+        wumpus_pos = env.wumpus_position()
+        assert wumpus_pos is not None and wumpus_pos != START
+
+        app = _GridHarnessApp(size=4)
+        async with app.run_test(size=(60, 24)):
+            grid = app.query_one("#grid", WorldGridWidget)
+
+            # Mesmo se a célula atual do Wumpus já tiver sido visitada antes,
+            # no modo escuro ele não deve aparecer enquanto o agente está em START.
+            grid.refresh_from_env(env, {START, wumpus_pos}, {}, light_mode=False)
+            assert grid.cell_at(wumpus_pos).state.visited is True
+            assert grid.cell_at(wumpus_pos).state.has_wumpus is False
+
+            # No modo claro, o Wumpus aparece normalmente.
+            grid.refresh_from_env(env, {START, wumpus_pos}, {}, light_mode=True)
+            assert grid.cell_at(wumpus_pos).state.has_wumpus is True
+
+    asyncio.run(run())

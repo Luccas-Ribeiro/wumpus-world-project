@@ -254,7 +254,7 @@ class WorldGridWidget(Widget):
                 is_agent=is_agent,
                 agent_direction=agent_dir if is_agent else None,
                 has_pit=show_truth and pos in layout.pits,
-                has_wumpus=show_truth and wumpus_pos is not None and pos == wumpus_pos,
+                has_wumpus=(light_mode or is_agent) and wumpus_pos is not None and pos == wumpus_pos,
                 has_gold=show_truth and gold_visible_pos is not None and pos == gold_visible_pos,
                 has_breeze=has_breeze,
                 has_stench=has_stench,

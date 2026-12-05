@@ -17,8 +17,13 @@ from src.inference.base import LogicalEngine
 from src.kb.logical_kb import LogicalKB, symbol_at
 
 
+AIM_TURN_BUDGET = 4
+
+
 class LogicalAgent(Agent):
     """Agente que utiliza inferência lógica para explorar o mundo."""
+
+    name = "Agente Lógico"
 
     def __init__(
         self,
@@ -30,7 +35,6 @@ class LogicalAgent(Agent):
                 "Fallback deve ser 'conservative' ou 'risky'."
             )
 
-        self.name = "Agente Lógico"
         self.engine = engine
         self.fallback = fallback
 
@@ -44,6 +48,7 @@ class LogicalAgent(Agent):
         self.has_gold = False
         self.has_arrow = True
         self.wumpus_alive = True
+        self._aim_turns_left = AIM_TURN_BUDGET
 
         self.explanation = ""
         self.last_action: Action | None = None
@@ -68,6 +73,7 @@ class LogicalAgent(Agent):
         self.has_gold = False
         self.has_arrow = True
         self.wumpus_alive = True
+        self._aim_turns_left = AIM_TURN_BUDGET
 
         self.explanation = ""
         self.last_action = None
@@ -141,9 +147,16 @@ class LogicalAgent(Agent):
         return action
 
     def _is_safe(self, position: Position) -> bool:
-        """Verifica se a posição é comprovadamente segura."""
+        """Verifica se a posição é comprovadamente segura no turno atual.
 
-        if position in self.visited:
+        A célula atual é sempre segura. Células já visitadas são livres de poço,
+        mas enquanto o Wumpus estiver vivo e puder se mover, a KB precisa ser
+        reconsultada para confirmar que o Wumpus não se deslocou para elas.
+        """
+        if position == self.position:
+            return True
+
+        if not self.wumpus_alive and position in self.visited:
             return True
 
         return self.kb.ask(position)
@@ -161,19 +174,20 @@ class LogicalAgent(Agent):
         return False
 
     def _safe_positions(self) -> set[Position]:
-        """Retorna todas as posições comprovadamente seguras."""
+        """Expande a partir da posição atual todas as células alcançáveis seguras."""
+        safe: set[Position] = {self.position}
+        checked: set[Position] = {self.position}
+        queue: deque[Position] = deque([self.position])
 
-        safe = set(self.visited)
-
-        for y in range(self.size):
-            for x in range(self.size):
-                position = Position(x, y)
-
-                if position in safe:
+        while queue:
+            current = queue.popleft()
+            for adjacent in neighbors(current, self.size):
+                if adjacent in checked:
                     continue
-
-                if self._is_safe(position):
-                    safe.add(position)
+                checked.add(adjacent)
+                if self._is_safe(adjacent):
+                    safe.add(adjacent)
+                    queue.append(adjacent)
 
         return safe
 
@@ -181,76 +195,66 @@ class LogicalAgent(Agent):
         self,
         targets: set[Position],
         allowed: set[Position],
-    ) -> list[Action] | None:
-        """
-        Encontra o menor caminho considerando posição e orientação.
+        expandable: set[Position] | None = None,
+    ) -> tuple[Position, list[Action]] | None:
+        """Encontra o menor caminho até o destino mais próximo considerando orientação.
 
         Cada giro e cada movimento possuem custo unitário.
-        Os destinos são terminais: a busca não continua depois de
-        alcançar um deles.
+        Os destinos são terminais: a busca não continua depois de alcançar um deles.
+        Empates de distância são resolvidos deterministicamente por `(y, x)`.
         """
-
         if self.position in targets:
-            return []
+            return (self.position, [])
 
+        can_expand = allowed if expandable is None else expandable
         initial_state = (self.position, self.direction)
 
-        queue = deque([(initial_state, [])])
+        queue: deque[tuple[tuple[Position, Direction], list[Action]]] = deque(
+            [(initial_state, [])]
+        )
         visited_states = {initial_state}
+        best_depth: int | None = None
+        best_matches: list[tuple[Position, list[Action]]] = []
 
         while queue:
             (position, direction), path = queue.popleft()
 
+            if best_depth is not None and len(path) > best_depth:
+                break
+
             if position in targets:
-                return path
+                best_depth = len(path)
+                best_matches.append((position, path))
+                continue
+
+            if position not in can_expand and position != self.position:
+                continue
 
             direction_index = TURN_ORDER.index(direction)
-
-            left_direction = TURN_ORDER[
-                (direction_index - 1) % len(TURN_ORDER)
-            ]
-
-            right_direction = TURN_ORDER[
-                (direction_index + 1) % len(TURN_ORDER)
-            ]
+            left_direction = TURN_ORDER[(direction_index - 1) % len(TURN_ORDER)]
+            right_direction = TURN_ORDER[(direction_index + 1) % len(TURN_ORDER)]
 
             transitions = [
-                (
-                    (position, left_direction),
-                    Action.TURN_LEFT,
-                ),
-                (
-                    (position, right_direction),
-                    Action.TURN_RIGHT,
-                ),
+                ((position, left_direction), Action.TURN_LEFT),
+                ((position, right_direction), Action.TURN_RIGHT),
             ]
 
             dx, dy = DELTA[direction]
-
-            forward_position = Position(
-                position.x + dx,
-                position.y + dy,
-            )
+            forward_position = Position(position.x + dx, position.y + dy)
 
             if forward_position in allowed:
-                transitions.append(
-                    (
-                        (forward_position, direction),
-                        Action.FORWARD,
-                    )
-                )
+                transitions.append(((forward_position, direction), Action.FORWARD))
 
             for next_state, action in transitions:
                 if next_state in visited_states:
                     continue
-
                 visited_states.add(next_state)
+                queue.append((next_state, path + [action]))
 
-                queue.append(
-                    (next_state, path + [action])
-                )
+        if not best_matches:
+            return None
 
-        return None
+        return min(best_matches, key=lambda item: (item[0].y, item[0].x))
 
     def _frontier(self, safe: set[Position]) -> set[Position]:
         """Identifica células desconhecidas adjacentes às seguras."""
@@ -276,29 +280,13 @@ class LogicalAgent(Agent):
         """Explora primeiro as posições comprovadamente seguras."""
 
         safe = self._safe_positions()
-
         unexplored_safe = safe - self.visited
 
         if unexplored_safe:
-            candidates = []
+            result = self._search(targets=unexplored_safe, allowed=safe)
 
-            for target in unexplored_safe:
-                path = self._search(
-                    targets={target},
-                    allowed=safe,
-                )
-
-                if path is not None:
-                    candidates.append(
-                        (len(path), target, path)
-                    )
-
-            if candidates:
-                _, target, path = min(
-                    candidates,
-                    key=lambda item: item[0],
-                )
-
+            if result is not None:
+                target, path = result
                 if path:
                     self.explanation = (
                         "Explorando uma posição comprovadamente "
@@ -323,39 +311,26 @@ class LogicalAgent(Agent):
         self,
         safe: set[Position],
     ) -> Action | None:
-        """
-        Permite alcançar uma célula desconhecida como destino final.
+        """Permite alcançar uma célula desconhecida como destino final.
 
         O caminho até ela utiliza somente posições seguras. A célula
         desconhecida pode ser atravessada apenas no último movimento.
         """
-
         frontier = self._frontier(safe)
 
         if not frontier:
             return None
 
-        candidates = []
-
-        for target in frontier:
-            path = self._search(
-                targets={target},
-                allowed=safe | {target},
-            )
-
-            if path is not None:
-                candidates.append(
-                    (len(path), target, path)
-                )
-
-        if not candidates:
-            return None
-
-        _, target, path = min(
-            candidates,
-            key=lambda item: item[0],
+        result = self._search(
+            targets=frontier,
+            allowed=safe | frontier,
+            expandable=safe,
         )
 
+        if result is None:
+            return None
+
+        target, path = result
         if not path:
             return None
 
@@ -381,16 +356,13 @@ class LogicalAgent(Agent):
             )
             return self._execute(Action.CLIMB)
 
-        path = self._search(
-            targets={START},
-            allowed=safe,
-        )
+        result = self._search(targets={START}, allowed=safe)
 
-        if path:
+        if result is not None and result[1]:
             self.explanation = (
                 "Retornando à saída pela rota conhecida como segura."
             )
-            return self._execute(path[0])
+            return self._execute(result[1][0])
 
         self.explanation = (
             "Não foi encontrado um caminho comprovadamente seguro "
@@ -399,29 +371,46 @@ class LogicalAgent(Agent):
 
         return self._execute(Action.TURN_LEFT)
 
+    def _turn_toward(self, target: Direction) -> Action:
+        """Primeiro giro da menor sequência de `self.direction` até `target`."""
+        diff = (TURN_ORDER.index(target) - TURN_ORDER.index(self.direction)) % 4
+        return Action.TURN_LEFT if diff == 3 else Action.TURN_RIGHT
+
     def _try_shoot(self) -> Action | None:
-        """Atira somente quando a posição do Wumpus é provada na linha."""
+        """Atira quando o Wumpus é provado na linha de tiro, ou gira para mirar."""
+        if not self.has_arrow or not self.wumpus_alive:
+            return None
 
-        dx, dy = DELTA[self.direction]
-        position = self.position
+        current_idx = TURN_ORDER.index(self.direction)
+        # Verifica na ordem: frente (0 giros), direita/esquerda (1 giro), trás (2 giros).
+        ordered_offsets = (0, 1, 3, 2)
 
-        while True:
-            position = Position(
-                position.x + dx,
-                position.y + dy,
-            )
+        for offset in ordered_offsets:
+            direction = TURN_ORDER[(current_idx + offset) % len(TURN_ORDER)]
+            dx, dy = DELTA[direction]
+            position = self.position
 
-            if not (
-                0 <= position.x < self.size
-                and 0 <= position.y < self.size
-            ):
-                break
+            while True:
+                position = Position(position.x + dx, position.y + dy)
+                if not (0 <= position.x < self.size and 0 <= position.y < self.size):
+                    break
 
-            if self.kb.ask_wumpus(position):
-                self.explanation = (
-                    "Wumpus comprovado na linha de tiro em "
-                    f"({position.x}, {position.y}). Atirando."
-                )
-                return self._execute(Action.SHOOT)
+                if self.kb.ask_wumpus(position):
+                    if direction == self.direction:
+                        self.explanation = (
+                            "Wumpus comprovado na linha de tiro em "
+                            f"({position.x}, {position.y}). Atirando."
+                        )
+                        return self._execute(Action.SHOOT)
+
+                    if self._aim_turns_left <= 0:
+                        return None
+
+                    self._aim_turns_left -= 1
+                    self.explanation = (
+                        f"Wumpus comprovado em ({position.x}, {position.y}). "
+                        "Girando para mirar."
+                    )
+                    return self._execute(self._turn_toward(direction))
 
         return None

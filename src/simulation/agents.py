@@ -17,13 +17,19 @@ fase 4), o runner já pega o número de inferências de cada episódio.
 from collections.abc import Callable
 
 from src.agents.agent_base import Agent
+from src.agents.logical_agent import LogicalAgent
 from src.agents.random_agent import RandomAgent
+from src.inference.logical import create_logical_engine
 from src.simulation.benchmark_config import AgentSpec
 
 type AgentBuilder = Callable[[AgentSpec, int], Agent]
 
 AGENT_BUILDERS: dict[str, AgentBuilder] = {
     RandomAgent.name: lambda spec, seed: RandomAgent(seed=seed),
+    LogicalAgent.name: lambda spec, seed: LogicalAgent(
+        engine=create_logical_engine(spec.engine or "DPLL"),
+        fallback=str(spec.option("fallback", "conservative")),
+    ),
 }
 
 

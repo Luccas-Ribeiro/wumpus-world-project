@@ -39,7 +39,7 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | | **Wumpus móvel**, que se desloca pela caverna ao longo da expedição | [x] |
 | | **Flecha única** para o agente | [x] |
 | **Agentes lógicos** | Base de conhecimento com `TELL` / `ASK` | [x] |
-| | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [ ] |
+| | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [x] |
 | **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [x] |
 | | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [x] |
 | **Interface** | Escolha do atuador (você ou um agente) | [x] |
@@ -312,13 +312,13 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   - [x] **5.1** `Agent` base: o ciclo `percepção → ação`.
   - [x] **5.2** Agente aleatório, que serve de **baseline** para as estatísticas.
-  - [ ] **5.3** Agente lógico: faz `TELL` das percepções e `ASK` de quais células são seguras. Mantém a fronteira de células seguras ainda não visitadas.
-  - [ ] **5.4** Planejamento de caminho (BFS ou A\*) apenas por células seguras, considerando orientação e custo de giro, permitindo que apenas o destino seja uma célula incerta quando o fallback arriscado estiver ativo.
-  - [ ] **5.5** Política da flecha: `ASK` "o Wumpus está em (x,y)?" e atirar quando a posição for inferida. Como a flecha é única, decidir um critério de confiança mínima antes de atirar.
-  - [ ] **5.6** **Wumpus móvel:** ao ser avisado de que o Wumpus se moveu (3.7), o agente deve reconsultar a KB antes de confiar numa célula como "livre de Wumpus", já que esse tipo de inferência pode ter ficado desatualizado. Crenças sobre poços continuam valendo normalmente.
-  - [ ] **5.7** Política de fallback configurável quando não há célula provadamente segura: suportar **voltar ao início e sair** (conservador) ou **arriscar** (explorar célula incerta).
-  - [ ] **5.8** Integrar na GUI: na tela de configuração, exibir condicionalmente (apenas quando o atuador for o agente lógico) a seleção do motor e da política de fallback; na partida, usar o modo passo a passo e o log lateral da Fase 2.5 para exibir a percepção, a consulta feita à KB e a ação escolhida a cada turno.
-  - [ ] **5.9** *(opcional)* Testes: com motor completo e fallback conservador, o agente lógico nunca entra em célula não provada segura (evitando mortes por poço e por avançar sobre o Wumpus, mesmo com o Wumpus em movimento).
+  - [x] **5.3** Agente lógico: faz `TELL` das percepções e `ASK` de quais células são seguras. Mantém a fronteira de células seguras ainda não visitadas.
+  - [x] **5.4** Planejamento de caminho (BFS ou A\*) apenas por células seguras, considerando orientação e custo de giro, permitindo que apenas o destino seja uma célula incerta quando o fallback arriscado estiver ativo.
+  - [x] **5.5** Política da flecha: `ASK` "o Wumpus está em (x,y)?" e atirar quando a posição for inferida. Como a flecha é única, decidir um critério de confiança mínima antes de atirar.
+  - [x] **5.6** **Wumpus móvel:** ao ser avisado de que o Wumpus se moveu (3.7), o agente deve reconsultar a KB antes de confiar numa célula como "livre de Wumpus", já que esse tipo de inferência pode ter ficado desatualizado. Crenças sobre poços continuam valendo normalmente.
+  - [x] **5.7** Política de fallback configurável quando não há célula provadamente segura: suportar **voltar ao início e sair** (conservador) ou **arriscar** (explorar célula incerta).
+  - [x] **5.8** Integrar na GUI: na tela de configuração, exibir condicionalmente (apenas quando o atuador for o agente lógico) a seleção do motor e da política de fallback; na partida, usar o modo passo a passo e o log lateral da Fase 2.5 para exibir a percepção, a consulta feita à KB e a ação escolhida a cada turno.
+  - [x] **5.9** *(opcional)* Testes: com motor completo e fallback conservador, o agente lógico nunca entra em célula não provada segura (evitando mortes por poço e por avançar sobre o Wumpus, mesmo com o Wumpus em movimento).
   
   ✅ **Pronto quando:** pela interface dá para escolher o motor e assistir o agente jogar um episódio completo.
   

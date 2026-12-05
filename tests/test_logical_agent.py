@@ -2,7 +2,9 @@
 import pytest
 
 from src.agents.logical_agent import LogicalAgent
-from src.core.models import Action, Percept, Position, Direction
+from src.core.config import WorldConfig
+from src.core.environment import Outcome, WumpusEnvironment
+from src.core.models import Action, Direction, Percept, Position
 from src.inference.logical import (
     DPLLEngine,
     ResolutionEngine,
@@ -133,7 +135,10 @@ def test_agent_consumes_arrow_after_shooting(agent):
 
 
 def test_agent_does_not_shoot_without_arrow(agent):
+    agent.position = Position(0, 0)
+    agent.direction = Direction.NORTH
     agent.has_arrow = False
+    agent.kb.ask_wumpus = lambda position: position == Position(0, 1)
 
     action = agent._try_shoot()
 
@@ -192,3 +197,71 @@ def test_agent_supports_forward_chaining_engine():
 def test_agent_rejects_invalid_fallback():
     with pytest.raises(ValueError):
         LogicalAgent(engine=DPLLEngine(), fallback="invalid")
+
+
+def test_agent_turns_to_aim_when_wumpus_proven_in_other_direction(agent):
+    agent.position = Position(0, 0)
+    agent.direction = Direction.NORTH
+    agent.kb.ask_wumpus = lambda position: position == Position(2, 0)
+
+    action = agent._try_shoot()
+
+    assert action == Action.TURN_RIGHT
+    assert agent.direction == Direction.EAST
+    assert agent.has_arrow is True
+
+
+def test_moving_wumpus_rechecks_visited_cells(agent):
+    # Visita (0, 0) e (0, 1) sem percepções; depois Wumpus se move e há fedor em (0, 1).
+    agent.kb.tell(Position(0, 0), [])
+    agent.position = Position(0, 1)
+    agent.visited.add(Position(0, 1))
+    agent.direction = Direction.SOUTH
+
+    agent.kb.tell(Position(0, 1), [Percept.WUMPUS_MOVED, Percept.STENCH])
+
+    # (0, 0) foi visitada antes, mas agora o Wumpus pode estar lá.
+    assert agent._is_safe(Position(0, 0)) is False
+
+
+def test_conservative_agent_never_walks_into_pit_or_wumpus_even_when_moving():
+    for wumpus_k in (1, 100):
+        for seed in range(30):
+            env = WumpusEnvironment()
+            env.reset(WorldConfig(size=4, seed=seed, wumpus_move_every=wumpus_k))
+            agent = LogicalAgent(engine=DPLLEngine(), fallback="conservative")
+            agent.reset(4)
+
+            for _ in range(100):
+                if env.is_over():
+                    break
+                wumpus_before = env.wumpus_position()
+                action = agent.act(env.percepts())
+                env.step(action)
+
+                assert env.outcome() is not Outcome.FELL_IN_PIT
+                if env.outcome() is Outcome.EATEN_BY_WUMPUS:
+                    # Só é aceitável se o Wumpus caminhou até o agente, nunca o agente
+                    # avançando sobre uma célula onde o Wumpus já estava.
+                    assert not (
+                        action is Action.FORWARD
+                        and env.agent_position() == wumpus_before
+                    ), f"Agente avançou sobre o Wumpus na seed={seed}, k={wumpus_k}"
+
+
+def test_logical_agent_is_deterministic_for_same_seed():
+    def run_actions() -> list[Action]:
+        env = WumpusEnvironment()
+        env.reset(WorldConfig(size=4, seed=7, wumpus_move_every=100))
+        agent = LogicalAgent(engine=DPLLEngine(), fallback="conservative")
+        agent.reset(4)
+        actions: list[Action] = []
+        for _ in range(50):
+            if env.is_over():
+                break
+            action = agent.act(env.percepts())
+            actions.append(action)
+            env.step(action)
+        return actions
+
+    assert run_actions() == run_actions()

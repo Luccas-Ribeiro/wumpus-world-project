@@ -422,11 +422,6 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_faster(self) -> None:
-        if (
-            self._agent is None
-            or self._finished
-            or self._step_delay is None
-        ):
         if self._agent is None or self._finished or self._env.is_over() or self._step_delay is None:
             return
 
@@ -446,11 +441,6 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_slower(self) -> None:
-        if (
-            self._agent is None
-            or self._finished
-            or self._step_delay is None
-        ):
         if self._agent is None or self._finished or self._env.is_over() or self._step_delay is None:
             return
 

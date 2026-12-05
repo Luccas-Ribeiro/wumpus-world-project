@@ -15,23 +15,64 @@ from src.inference.logical.common import CNFEngine, IntClause
 class DPLLEngine(CNFEngine):
     name = "DPLL"
     complete = True
+    _MAX_CACHE = 64
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._component_sat_cache: dict[frozenset[IntClause], bool] = {}
+        self._kb_sat_cache: dict[tuple[IntClause, ...], bool] = {}
 
     def refute(self, clauses: list[IntClause], negated_query: list[IntClause]) -> bool:
-        return not self.satisfiable(relevant_clauses(clauses, negated_query) + negated_query)
+        if any(not clause for clause in clauses):
+            return True
+
+        relevant, remaining = partition_clauses(clauses, negated_query)
+        if negated_query and not self.satisfiable(relevant + negated_query):
+            return True
+
+        # Se o componente da consulta ainda tem modelo (ou negated_query é vazio,
+        # como em query=False), só há refutação se algum outro componente da KB
+        # for insatisfazível. O cache evita retestar as ~25k cláusulas do Wumpus
+        # quando a KB não mudou entre consultas.
+        kb_key = tuple(clauses)
+        kb_sat = self._kb_sat_cache.get(kb_key)
+        if kb_sat is not None:
+            return not kb_sat
+
+        to_check = remaining if negated_query else clauses
+        for component in connected_components(to_check):
+            if not self._is_component_satisfiable(component):
+                self._cache_put(self._kb_sat_cache, kb_key, False)
+                return True
+
+        self._cache_put(self._kb_sat_cache, kb_key, True)
+        return False
+
+    def _is_component_satisfiable(self, component: list[IntClause]) -> bool:
+        key = frozenset(component)
+        cached = self._component_sat_cache.get(key)
+        if cached is not None:
+            return cached
+        result = self.satisfiable(component)
+        self._cache_put(self._component_sat_cache, key, result)
+        return result
+
+    def _cache_put[K](self, cache: dict[K, bool], key: K, value: bool) -> None:
+        if len(cache) >= self._MAX_CACHE:
+            cache.pop(next(iter(cache)))
+        cache[key] = value
 
     def satisfiable(self, clauses: list[IntClause]) -> bool:
         return _Solver(list(dict.fromkeys(clauses)), self.count).solve()
 
 
-def relevant_clauses(clauses: list[IntClause], negated_query: list[IntClause]) -> list[IntClause]:
-    """Só as cláusulas que se ligam aos símbolos da consulta.
+def partition_clauses(
+    clauses: list[IntClause], negated_query: list[IntClause]
+) -> tuple[list[IntClause], list[IntClause]]:
+    """Separa as cláusulas ligadas aos símbolos da consulta das demais."""
+    if not negated_query:
+        return [], list(clauses)
 
-    Grupos de cláusulas que não dividem nenhum símbolo podem ser testados
-    separado, e como a KB do mundo real é consistente, os grupos que não
-    tocam a consulta sempre têm modelo. Na prática: pergunta sobre poço não
-    precisa das ~25 mil cláusulas do Wumpus no 15x15 (sem isso o DPLL
-    levava quase 2s por consulta).
-    """
     by_symbol: dict[int, list[int]] = defaultdict(list)
     for index, clause in enumerate(clauses):
         for literal in clause:
@@ -49,7 +90,51 @@ def relevant_clauses(clauses: list[IntClause], negated_query: list[IntClause]) -
                 if abs(literal) not in reached:
                     reached.add(abs(literal))
                     pending.append(abs(literal))
-    return [clauses[index] for index in sorted(kept)]
+
+    relevant = [clauses[index] for index in range(len(clauses)) if index in kept]
+    remaining = [clauses[index] for index in range(len(clauses)) if index not in kept]
+    return relevant, remaining
+
+
+def relevant_clauses(clauses: list[IntClause], negated_query: list[IntClause]) -> list[IntClause]:
+    """Só as cláusulas que se ligam aos símbolos da consulta."""
+    return partition_clauses(clauses, negated_query)[0]
+
+
+def connected_components(clauses: list[IntClause]) -> list[list[IntClause]]:
+    """Agrupa cláusulas em componentes conexos por símbolos compartilhados."""
+    if not clauses:
+        return []
+
+    by_symbol: dict[int, list[int]] = defaultdict(list)
+    for index, clause in enumerate(clauses):
+        for literal in clause:
+            by_symbol[abs(literal)].append(index)
+
+    visited: set[int] = set()
+    visited_symbols: set[int] = set()
+    components: list[list[IntClause]] = []
+    for start in range(len(clauses)):
+        if start in visited:
+            continue
+        stack = [start]
+        visited.add(start)
+        indices: list[int] = []
+        while stack:
+            current = stack.pop()
+            indices.append(current)
+            for literal in clauses[current]:
+                symbol = abs(literal)
+                if symbol in visited_symbols:
+                    continue
+                visited_symbols.add(symbol)
+                for neighbor in by_symbol[symbol]:
+                    if neighbor not in visited:
+                        visited.add(neighbor)
+                        stack.append(neighbor)
+        indices.sort()
+        components.append([clauses[i] for i in indices])
+    return components
 
 
 class _Solver:

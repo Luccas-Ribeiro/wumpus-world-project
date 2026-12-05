@@ -1,7 +1,7 @@
 import random
 
 import pytest
-from sympy import And, Equivalent, Implies, Not, Or, Symbol, symbols
+from sympy import And, Equivalent, Implies, Not, Or, S, Symbol, symbols
 
 from src.core.config import WorldConfig
 from src.core.generator import START, generate_layout
@@ -95,6 +95,14 @@ def test_dpll_detecta_satisfazibilidade():
     assert not engine.satisfiable([frozenset({a, b}), frozenset({-a}), frozenset({-b})])
     assert not engine.satisfiable([frozenset()])
     assert engine.satisfiable([])
+
+
+def test_dpll_lida_com_kb_inconsistente_e_consulta_falsa():
+    engine = DPLLEngine()
+    assert engine.entails(SentenceKB(S.false), A)
+    assert engine.entails(SentenceKB(A, Not(A)), B)
+    assert engine.entails(SentenceKB(A, Not(A)), S.false)
+    assert not engine.entails(SentenceKB(A), S.false)
 
 
 def aima_kb(engine):

@@ -1,5 +1,7 @@
 """Tela de configuração da partida (Task 2.2)."""
 
+import math
+
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
@@ -232,7 +234,7 @@ class ConfigurationScreen(Screen[None]):
         if event.value == PitMode.COUNT.value:
             label.update("Quantidade fixa de poços:")
             pit_input.placeholder = "ex.: 3"
-            if "." in pit_input.value:
+            if "." in pit_input.value or "," in pit_input.value:
                 pit_input.value = "3"
         else:
             label.update("Proporção de poços (ex.: 0.2):")
@@ -322,8 +324,8 @@ class ConfigurationScreen(Screen[None]):
                 raise ValueError(
                     "Velocidade deve ser um número em segundos (ex.: 0.5) ou vazio para passo a passo."
                 ) from exc
-            if step_delay <= 0:
-                raise ValueError("Velocidade deve ser maior que zero (ex.: 0.25).")
+            if not math.isfinite(step_delay) or step_delay <= 0:
+                raise ValueError("Velocidade deve ser um número finito maior que zero (ex.: 0.25).")
 
         prob_engine = str(self.query_one("#prob-engine-select", Select).value)
         risk_threshold = DEFAULT_RISK_THRESHOLD

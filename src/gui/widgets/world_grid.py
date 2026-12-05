@@ -23,25 +23,33 @@ DIRECTION_SYMBOL: dict[Direction, str] = {
     Direction.WEST: "◀",
 }
 
-_LOW_RISK_RGB = (27, 67, 50)    # verde escuro seguro (#1b4332)
-_MID_RISK_RGB = (127, 96, 0)    # âmbar atenção (#7f6000)
-_HIGH_RISK_RGB = (139, 30, 30)  # vermelho perigo (#8b1e1e)
+_HEATMAP_STOPS: tuple[tuple[float, tuple[int, int, int]], ...] = (
+    (0.00, (27, 67, 50)),    # verde escuro seguro (#1b4332)
+    (0.25, (74, 107, 34)),   # oliva risco baixo (#4a6b22)
+    (0.50, (127, 96, 0)),    # âmbar atenção (#7f6000)
+    (0.75, (158, 66, 20)),   # laranja-ferrugem risco alto (#9e4214)
+    (1.00, (139, 30, 30)),   # vermelho perigo (#8b1e1e)
+)
+UNEXPLORED_PRIOR_COLOR = "#23272e"
 
 
 def risk_to_color(risk: float) -> str:
     """Converte uma probabilidade de risco em [0.0, 1.0] para uma cor hex #RRGGBB."""
     clamped = max(0.0, min(1.0, float(risk)))
-    if clamped <= 0.5:
-        t = clamped / 0.5
-        start, end = _LOW_RISK_RGB, _MID_RISK_RGB
-    else:
-        t = (clamped - 0.5) / 0.5
-        start, end = _MID_RISK_RGB, _HIGH_RISK_RGB
-
-    r = round(start[0] + (end[0] - start[0]) * t)
-    g = round(start[1] + (end[1] - start[1]) * t)
-    b = round(start[2] + (end[2] - start[2]) * t)
+    for (p0, start), (p1, end) in zip(_HEATMAP_STOPS, _HEATMAP_STOPS[1:]):
+        if clamped <= p1:
+            t = (clamped - p0) / (p1 - p0)
+            r = round(start[0] + (end[0] - start[0]) * t)
+            g = round(start[1] + (end[1] - start[1]) * t)
+            b = round(start[2] + (end[2] - start[2]) * t)
+            return f"#{r:02x}{g:02x}{b:02x}"
+    r, g, b = _HEATMAP_STOPS[-1][1]
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _format_pit_probability(probability: float) -> str:
+    pct = round(max(0.0, min(1.0, probability)) * 100)
+    return f"{pct}%"
 
 
 def _render_cell_text(state: CellViewState) -> Text:
@@ -52,6 +60,9 @@ def _render_cell_text(state: CellViewState) -> Text:
 
     if not revealed:
         top.append("·", style="dim")
+        if state.pit_probability is not None:
+            style = "dim" if state.pit_is_prior else "bold white"
+            bottom.append(_format_pit_probability(state.pit_probability), style=style)
         return Text.assemble(top, "\n", bottom)
 
     tokens: list[tuple[str, str]] = []
@@ -79,10 +90,14 @@ def _render_cell_text(state: CellViewState) -> Text:
     if state.has_stench:
         indicators.append(("!", "yellow"))
 
-    for idx, (symbol, style) in enumerate(indicators):
-        if idx > 0:
-            bottom.append(" ")
-        bottom.append(symbol, style=style)
+    if indicators:
+        for idx, (symbol, style) in enumerate(indicators):
+            if idx > 0:
+                bottom.append(" ")
+            bottom.append(symbol, style=style)
+    elif not state.visited and state.pit_probability is not None:
+        style = "dim" if state.pit_is_prior else "bold white"
+        bottom.append(_format_pit_probability(state.pit_probability), style=style)
 
     return Text.assemble(top, "\n", bottom)
 
@@ -220,6 +235,8 @@ class WorldGridWidget(Widget):
         *,
         light_mode: bool = False,
         heatmap_colors: Mapping[Position, str] | None = None,
+        pit_risks: Mapping[Position, float] | None = None,
+        pit_prior: float | None = None,
     ) -> None:
         """Sincroniza todas as células da grade a partir do estado atual do ambiente."""
         layout = env.layout()
@@ -248,18 +265,33 @@ class WorldGridWidget(Widget):
                 has_breeze = False
                 has_stench = False
 
+            pit_prob = pit_risks.get(pos) if pit_risks is not None else None
+            pit_is_prior = (
+                pit_prob is not None
+                and pit_prior is not None
+                and not is_visited
+                and abs(pit_prob - pit_prior) < 1e-9
+            )
+            cell_bg = (
+                UNEXPLORED_PRIOR_COLOR
+                if pit_is_prior
+                else (heatmap_colors.get(pos) if heatmap_colors else None)
+            )
+
             show_truth = light_mode or is_visited
             state = CellViewState(
                 visited=is_visited,
                 is_agent=is_agent,
                 agent_direction=agent_dir if is_agent else None,
                 has_pit=show_truth and pos in layout.pits,
-                has_wumpus=show_truth and wumpus_pos is not None and pos == wumpus_pos,
+                has_wumpus=(light_mode or is_agent) and wumpus_pos is not None and pos == wumpus_pos,
                 has_gold=show_truth and gold_visible_pos is not None and pos == gold_visible_pos,
                 has_breeze=has_breeze,
                 has_stench=has_stench,
                 is_start=pos == START,
                 light_mode=light_mode,
-                heatmap_color=heatmap_colors.get(pos) if heatmap_colors else None,
+                heatmap_color=cell_bg,
+                pit_probability=pit_prob,
+                pit_is_prior=pit_is_prior,
             )
             cell.update_state(state)

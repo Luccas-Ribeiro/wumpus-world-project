@@ -75,12 +75,17 @@ class ResolutionEngine(CNFEngine):
                 add(clause)
             heapq.heappush(support, (len(clause), next(order), clause))
 
+        attempts = 0
         generated = 0
         while support:
             _, _, clause = heapq.heappop(support)
             for literal in clause:
                 for other in tuple(index[-literal]):
                     self.count()
+                    attempts += 1
+                    if attempts % 256 == 0 and time.perf_counter() > deadline:
+                        self.stats.limit_hits += 1
+                        return False
                     resolvent = self._simplify((clause - {literal}) | (other - {-literal}), units)
                     if resolvent is None or resolvent in known:
                         continue
@@ -89,15 +94,15 @@ class ResolutionEngine(CNFEngine):
                     add(resolvent)
                     heapq.heappush(support, (len(resolvent), next(order), resolvent))
                     generated += 1
-                    if generated > self.max_clauses or (
-                        generated % 256 == 0 and time.perf_counter() > deadline
-                    ):
+                    if generated > self.max_clauses:
                         self.stats.limit_hits += 1
                         return False
         return False  # não tem mais o que resolver
 
     def propagate_units(self, clauses: list[IntClause]) -> list[IntClause] | None:
         """Resolução só com fatos unitários até parar. None se a KB se contradiz."""
+        if any(not clause for clause in clauses):
+            return None
         occurrences: dict[int, list[IntClause]] = defaultdict(list)
         for clause in clauses:
             for literal in clause:

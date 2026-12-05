@@ -91,6 +91,9 @@ def test_config_recusa_valores_invalidos():
         dict(seeds=(1, 2)),
         dict(max_steps=0),
         dict(decision_time_limit=0),
+        dict(decision_time_limit=float("nan")),
+        dict(decision_time_limit=float("inf")),
+        dict(agents=(RANDOM, RANDOM)),
         dict(pit_count=999),
     ):
         with pytest.raises(ValueError):

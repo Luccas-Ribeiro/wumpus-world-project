@@ -27,7 +27,6 @@ from src.gui.widgets.world_grid import WorldGridWidget
 
 _MIN_STEP_DELAY = 0.05
 _MAX_STEP_DELAY = 3.0
-_DEFAULT_AUTO_DELAY = 0.5
 
 ACTION_LABELS: dict[Action, str] = {
     Action.FORWARD: "Andar para frente",
@@ -155,6 +154,7 @@ class GameScreen(Screen[None]):
         }
         self._light_mode: bool = session.light_mode
         self._heatmap_colors: dict[Position, str] | None = None
+        self._pit_risks: dict[Position, float] | None = None
         self._finished: bool = False
 
     @property
@@ -242,16 +242,24 @@ class GameScreen(Screen[None]):
         if isinstance(self._agent, ProbabilisticAgent):
             self.apply_heatmap(self._agent.risk_map())
 
+    def _pit_prior(self) -> float | None:
+        if not self.heatmap_enabled:
+            return None
+        world = self._session.world
+        return world.resolved_pit_count() / world.free_cells()
+
     def apply_heatmap(self, risks: Mapping[Position, float] | None) -> None:
         """Atualiza o heatmap dinâmico da grade (usado pelo agente probabilístico)."""
         grid = self.query_one("#world-grid", WorldGridWidget)
         if risks is None:
             self._heatmap_colors = None
+            self._pit_risks = None
             grid.apply_heatmap(None)
             return
 
         from src.gui.widgets.world_grid import risk_to_color
 
+        self._pit_risks = dict(risks)
         self._heatmap_colors = {pos: risk_to_color(risk) for pos, risk in risks.items()}
         grid.apply_heatmap(risks)
 
@@ -309,6 +317,9 @@ class GameScreen(Screen[None]):
     # ---- controles do modo agente (Task 2.5) ----
 
     def action_agent_step_or_toggle(self) -> None:
+        if isinstance(self.focused, Button):
+            self.focused.press()
+            return
         if self._agent is None or self._finished or self._env.is_over():
             return
 
@@ -326,10 +337,9 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_faster(self) -> None:
-        if self._agent is None or self._finished:
+        if self._agent is None or self._finished or self._step_delay is None:
             return
-        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
-        self._step_delay = max(_MIN_STEP_DELAY, round(current * 0.75, 2))
+        self._step_delay = max(_MIN_STEP_DELAY, round(self._step_delay * 0.75, 2))
         if self._auto_running:
             self._start_auto_timer()
         self.query_one("#event-log", RichLog).write(
@@ -338,10 +348,9 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_slower(self) -> None:
-        if self._agent is None or self._finished:
+        if self._agent is None or self._finished or self._step_delay is None:
             return
-        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
-        self._step_delay = min(_MAX_STEP_DELAY, round(current * 1.25, 2))
+        self._step_delay = min(_MAX_STEP_DELAY, round(self._step_delay * 1.25, 2))
         if self._auto_running:
             self._start_auto_timer()
         self.query_one("#event-log", RichLog).write(
@@ -456,6 +465,7 @@ class GameScreen(Screen[None]):
         return f"Pausado ({self._step_delay:.2f}s)"
 
     def _refresh_ui(self) -> None:
+        pit_prior = self._pit_prior()
         grid = self.query_one("#world-grid", WorldGridWidget)
         grid.refresh_from_env(
             self._env,
@@ -463,6 +473,8 @@ class GameScreen(Screen[None]):
             self._known_percepts,
             light_mode=self._light_mode,
             heatmap_colors=self._heatmap_colors,
+            pit_risks=self._pit_risks,
+            pit_prior=pit_prior,
         )
         status = self.query_one("#status-panel", StatusPanel)
         status.refresh_status(
@@ -470,6 +482,7 @@ class GameScreen(Screen[None]):
             light_mode=self._light_mode,
             visited_count=len(self._visited),
             execution_label=self._execution_label(),
+            pit_prior=pit_prior,
         )
 
     def _finish_game(self) -> None:

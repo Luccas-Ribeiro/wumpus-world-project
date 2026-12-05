@@ -5,6 +5,7 @@ montar um BenchmarkConfig e mandar rodar, sem saber como os episódios são
 executados.
 """
 
+import math
 from dataclasses import dataclass
 
 from src.core.config import DEFAULT_PIT_RATIO, MAX_SIZE, MIN_SIZE, WorldConfig
@@ -68,6 +69,9 @@ class BenchmarkConfig:
             raise ValueError("precisa de pelo menos 1 episódio")
         if not self.agents:
             raise ValueError("escolha pelo menos um agente")
+        labels = [spec.label for spec in self.agents]
+        if len(set(labels)) != len(labels):
+            raise ValueError("não repita agentes com a mesma configuração no benchmark")
         if self.pit_count is not None and self.pit_ratio is not None:
             raise ValueError("use pit_count ou pit_ratio, não os dois")
         if self.pit_ratio is not None and not 0.0 <= self.pit_ratio <= 1.0:
@@ -76,8 +80,10 @@ class BenchmarkConfig:
             raise ValueError("a lista de seeds tem que ter um seed por episódio")
         if self.max_steps < 1:
             raise ValueError("max_steps deve ser pelo menos 1")
-        if self.decision_time_limit is not None and self.decision_time_limit <= 0:
-            raise ValueError("decision_time_limit deve ser positivo")
+        if self.decision_time_limit is not None and (
+            not math.isfinite(self.decision_time_limit) or self.decision_time_limit <= 0
+        ):
+            raise ValueError("decision_time_limit deve ser um número finito positivo")
         # já valida tamanho/poços/k criando um mundo de teste
         self.world_config(0)
 

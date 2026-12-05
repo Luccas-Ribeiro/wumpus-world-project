@@ -2,7 +2,7 @@
 
 import asyncio
 
-from textual.widgets import Input, Label, RichLog, Select
+from textual.widgets import Button, Input, Label, RichLog, Select
 
 from src.core.config import WorldConfig
 from src.core.environment import Outcome
@@ -201,5 +201,21 @@ def test_reproduzir_mesma_partida_pela_seed_na_tela_de_resultado():
             assert app.screen.session.world.seed == 98765
             assert app.screen.env.layout() == original_layout
             assert app.screen.env.turns() == 0
+
+    asyncio.run(run())
+
+
+def test_espaco_aciona_botao_focado_na_game_screen():
+    async def run():
+        app = view.WumpusApp()
+        async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.press("enter")
+            assert isinstance(app.screen, GameScreen)
+
+            app.screen.query_one("#finish-game", Button).focus()
+            await pilot.pause()
+            await pilot.press("space")
+            await pilot.pause()
+            assert isinstance(app.screen, ResultScreen)
 
     asyncio.run(run())

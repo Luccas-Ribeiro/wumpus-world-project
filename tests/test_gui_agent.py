@@ -55,9 +55,11 @@ def test_modo_agente_passo_a_passo_com_espaco_e_richlog():
             log = game.query_one("#event-log", RichLog)
             initial_lines = len(log.lines)
 
-            # Controles humanos não atuam no modo agente.
-            await pilot.press("d", "up", "f", "e", "g")
+            # Controles humanos e ajuste de velocidade não atuam no modo passo a passo.
+            await pilot.press("d", "up", "f", "e", "g", "plus", "minus")
             assert game.env.turns() == 0
+            assert game.step_delay is None
+            assert game.auto_running is False
 
             # Espaço avança exatamente 1 passo por vez.
             await pilot.press("space")

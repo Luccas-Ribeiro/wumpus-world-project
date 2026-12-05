@@ -27,7 +27,6 @@ from src.gui.widgets.world_grid import WorldGridWidget
 
 _MIN_STEP_DELAY = 0.05
 _MAX_STEP_DELAY = 3.0
-_DEFAULT_AUTO_DELAY = 0.5
 
 ACTION_LABELS: dict[Action, str] = {
     Action.FORWARD: "Andar para frente",
@@ -309,6 +308,9 @@ class GameScreen(Screen[None]):
     # ---- controles do modo agente (Task 2.5) ----
 
     def action_agent_step_or_toggle(self) -> None:
+        if isinstance(self.focused, Button):
+            self.focused.press()
+            return
         if self._agent is None or self._finished or self._env.is_over():
             return
 
@@ -326,10 +328,9 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_faster(self) -> None:
-        if self._agent is None or self._finished:
+        if self._agent is None or self._finished or self._step_delay is None:
             return
-        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
-        self._step_delay = max(_MIN_STEP_DELAY, round(current * 0.75, 2))
+        self._step_delay = max(_MIN_STEP_DELAY, round(self._step_delay * 0.75, 2))
         if self._auto_running:
             self._start_auto_timer()
         self.query_one("#event-log", RichLog).write(
@@ -338,10 +339,9 @@ class GameScreen(Screen[None]):
         self._refresh_ui()
 
     def action_speed_slower(self) -> None:
-        if self._agent is None or self._finished:
+        if self._agent is None or self._finished or self._step_delay is None:
             return
-        current = self._step_delay if self._step_delay is not None else _DEFAULT_AUTO_DELAY
-        self._step_delay = min(_MAX_STEP_DELAY, round(current * 1.25, 2))
+        self._step_delay = min(_MAX_STEP_DELAY, round(self._step_delay * 1.25, 2))
         if self._auto_running:
             self._start_auto_timer()
         self.query_one("#event-log", RichLog).write(

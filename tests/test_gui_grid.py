@@ -8,7 +8,12 @@ from src.core.config import WorldConfig
 from src.core.environment import WumpusEnvironment
 from src.core.generator import START
 from src.core.models import Position
-from src.gui.widgets.world_grid import CellWidget, WorldGridWidget, risk_to_color
+from src.gui.widgets.world_grid import (
+    UNEXPLORED_PRIOR_COLOR,
+    CellWidget,
+    WorldGridWidget,
+    risk_to_color,
+)
 
 
 class _GridHarnessApp(App[None]):
@@ -22,12 +27,17 @@ class _GridHarnessApp(App[None]):
 
 def test_risk_to_color_interpolacao_e_clamp():
     low = risk_to_color(0.0)
+    low_mid = risk_to_color(0.25)
     mid = risk_to_color(0.5)
+    high_mid = risk_to_color(0.75)
     high = risk_to_color(1.0)
 
     assert low == "#1b4332"
+    assert low_mid == "#4a6b22"
     assert mid == "#7f6000"
+    assert high_mid == "#9e4214"
     assert high == "#8b1e1e"
+    assert len({low, low_mid, mid, high_mid, high}) == 5
     assert risk_to_color(-0.5) == low
     assert risk_to_color(1.8) == high
 
@@ -123,5 +133,53 @@ def test_modo_escuro_nao_revela_wumpus_em_celula_ja_visitada():
             # No modo claro, o Wumpus aparece normalmente.
             grid.refresh_from_env(env, {START, wumpus_pos}, {}, light_mode=True)
             assert grid.cell_at(wumpus_pos).state.has_wumpus is True
+
+    asyncio.run(run())
+
+
+def test_celulas_mostram_probabilidade_e_fundo_escuro_para_prior():
+    async def run():
+        config = WorldConfig(size=4, seed=42, pit_count=3)
+        env = WumpusEnvironment()
+        env.reset(config)
+        prior = 0.2
+        frontier_cell = Position(1, 0)
+        unexplored_cell = Position(3, 3)
+        pit_risks = {
+            START: 0.0,
+            frontier_cell: 0.31,
+            unexplored_cell: prior,
+        }
+        heatmap_colors = {pos: risk_to_color(risk) for pos, risk in pit_risks.items()}
+
+        app = _GridHarnessApp(size=4)
+        async with app.run_test(size=(60, 24)):
+            grid = app.query_one("#grid", WorldGridWidget)
+            grid.refresh_from_env(
+                env,
+                {START},
+                {START: set(env.percepts())},
+                light_mode=False,
+                heatmap_colors=heatmap_colors,
+                pit_risks=pit_risks,
+                pit_prior=prior,
+            )
+
+            # Não visitada ainda no prior: fundo escuro neutro e texto "20%".
+            unexplored = grid.cell_at(unexplored_cell)
+            assert unexplored.state.pit_is_prior is True
+            assert unexplored.custom_background == UNEXPLORED_PRIOR_COLOR
+            assert "20%" in str(unexplored.content)
+
+            # Não visitada inferida (diferente do prior): cor do heatmap e texto "31%".
+            frontier = grid.cell_at(frontier_cell)
+            assert frontier.state.pit_is_prior is False
+            assert frontier.custom_background == risk_to_color(0.31)
+            assert "31%" in str(frontier.content)
+
+            # Visitada (START): cor de 0% e sem poluir o texto com "%".
+            start_cell = grid.cell_at(START)
+            assert start_cell.custom_background == risk_to_color(0.0)
+            assert "%" not in str(start_cell.content)
 
     asyncio.run(run())

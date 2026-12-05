@@ -93,3 +93,5 @@ class CellViewState:
     is_start: bool = False
     light_mode: bool = False
     heatmap_color: str | None = None
+    pit_probability: float | None = None
+    pit_is_prior: bool = False

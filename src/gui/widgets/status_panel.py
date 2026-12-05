@@ -106,19 +106,21 @@ class StatusPanel(Vertical):
         light_mode: bool,
         visited_count: int,
         execution_label: str | None = None,
+        pit_prior: float | None = None,
     ) -> None:
         pos = env.agent_position()
         direction = DIRECTION_LABELS[env.direction()]
         gold_str = "Sim" if env.has_gold() else "Não"
         mode_str = "Claro (revelado)" if light_mode else "Escuro (às cegas)"
         exec_line = f"  |  Execução: {execution_label}" if execution_label else ""
+        prior_line = f"  |  Prior poço: {pit_prior:.0%}" if pit_prior is not None else ""
 
         metrics = (
             f"Atuador: {self._actuator_label}{exec_line}\n"
             f"Pontuação: {env.score()}  |  Turno: {env.turns()}\n"
             f"Posição: ({pos.x}, {pos.y})  |  Direção: {direction}\n"
             f"Flecha: {env.arrows_left()}  |  Ouro: {gold_str}  |  Visitadas: {visited_count}\n"
-            f"Visualização: {mode_str}"
+            f"Visualização: {mode_str}{prior_line}"
         )
         self.query_one("#metrics-summary", Static).update(metrics)
 

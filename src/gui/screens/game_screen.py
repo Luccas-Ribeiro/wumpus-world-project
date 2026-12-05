@@ -154,6 +154,7 @@ class GameScreen(Screen[None]):
         }
         self._light_mode: bool = session.light_mode
         self._heatmap_colors: dict[Position, str] | None = None
+        self._pit_risks: dict[Position, float] | None = None
         self._finished: bool = False
 
     @property
@@ -241,16 +242,24 @@ class GameScreen(Screen[None]):
         if isinstance(self._agent, ProbabilisticAgent):
             self.apply_heatmap(self._agent.risk_map())
 
+    def _pit_prior(self) -> float | None:
+        if not self.heatmap_enabled:
+            return None
+        world = self._session.world
+        return world.resolved_pit_count() / world.free_cells()
+
     def apply_heatmap(self, risks: Mapping[Position, float] | None) -> None:
         """Atualiza o heatmap dinâmico da grade (usado pelo agente probabilístico)."""
         grid = self.query_one("#world-grid", WorldGridWidget)
         if risks is None:
             self._heatmap_colors = None
+            self._pit_risks = None
             grid.apply_heatmap(None)
             return
 
         from src.gui.widgets.world_grid import risk_to_color
 
+        self._pit_risks = dict(risks)
         self._heatmap_colors = {pos: risk_to_color(risk) for pos, risk in risks.items()}
         grid.apply_heatmap(risks)
 
@@ -456,6 +465,7 @@ class GameScreen(Screen[None]):
         return f"Pausado ({self._step_delay:.2f}s)"
 
     def _refresh_ui(self) -> None:
+        pit_prior = self._pit_prior()
         grid = self.query_one("#world-grid", WorldGridWidget)
         grid.refresh_from_env(
             self._env,
@@ -463,6 +473,8 @@ class GameScreen(Screen[None]):
             self._known_percepts,
             light_mode=self._light_mode,
             heatmap_colors=self._heatmap_colors,
+            pit_risks=self._pit_risks,
+            pit_prior=pit_prior,
         )
         status = self.query_one("#status-panel", StatusPanel)
         status.refresh_status(
@@ -470,6 +482,7 @@ class GameScreen(Screen[None]):
             light_mode=self._light_mode,
             visited_count=len(self._visited),
             execution_label=self._execution_label(),
+            pit_prior=pit_prior,
         )
 
     def _finish_game(self) -> None:

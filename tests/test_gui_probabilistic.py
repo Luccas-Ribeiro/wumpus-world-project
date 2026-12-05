@@ -10,7 +10,7 @@ from src.gui.app import WumpusApp
 from src.gui.screens.config_screen import ConfigurationScreen
 from src.gui.screens.game_screen import GameScreen
 from src.gui.state import ActuatorType, GameSessionConfig, PitMode
-from src.gui.widgets.world_grid import WorldGridWidget
+from src.gui.widgets.world_grid import UNEXPLORED_PRIOR_COLOR, WorldGridWidget
 
 
 def _backgrounds(game: GameScreen) -> list[str | None]:
@@ -37,20 +37,34 @@ def test_heatmap_ligado_so_para_o_agente_probabilistico():
             assert isinstance(game, GameScreen)
             enabled = game.heatmap_enabled
             before = _backgrounds(game)
+            grid = game.query_one("#world-grid", WorldGridWidget)
+            far_cell = grid.cell_at(Position(4, 4))
+            far_prob = far_cell.state.pit_probability
+            far_bg = far_cell.custom_background
+            far_text = str(far_cell.content)
 
             await pilot.press("space")
             await pilot.pause()
             after = _backgrounds(game) if isinstance(app.screen, GameScreen) else None
-            return enabled, before, after
+            return enabled, before, after, far_prob, far_bg, far_text
 
-    enabled, before, after = asyncio.run(run(ActuatorType.AGENT_PROBABILISTIC))
+    enabled, before, after, far_prob, far_bg, far_text = asyncio.run(
+        run(ActuatorType.AGENT_PROBABILISTIC)
+    )
     assert enabled is True
     assert all(color is not None for color in before)  # o prior já colore a grade toda
+    assert far_prob is not None
+    assert far_bg == UNEXPLORED_PRIOR_COLOR
+    assert "%" in far_text
     assert after is None or all(color is not None for color in after)
 
-    enabled, before, after = asyncio.run(run(ActuatorType.AGENT_RANDOM))
+    enabled, before, after, far_prob, far_bg, far_text = asyncio.run(
+        run(ActuatorType.AGENT_RANDOM)
+    )
     assert enabled is False
     assert all(color is None for color in before)
+    assert far_prob is None
+    assert "%" not in far_text
 
 
 def test_heatmap_muda_conforme_o_agente_aprende():

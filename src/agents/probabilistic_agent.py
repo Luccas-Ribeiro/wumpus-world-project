@@ -100,10 +100,14 @@ class ProbabilisticAgent(Agent):
             self._kb = ProbabilisticKB(self._engine, size, pit_prior=self._pit_prior)
             self._compute_risks()
 
-    def act(self, percepts: list[Percept]) -> Action:
+    def observe(self, percepts: list[Percept]) -> None:
+        """Registra as percepções da célula atual na KB e recalcula os riscos sem agir."""
         kb = self._require_kb()
         kb.tell(self._position, percepts)
         self._compute_risks()
+
+    def act(self, percepts: list[Percept]) -> Action:
+        self.observe(percepts)
         action = self._decide(percepts)
         self._apply(action)
         return action

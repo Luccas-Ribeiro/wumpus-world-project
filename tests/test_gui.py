@@ -139,8 +139,12 @@ def test_controles_humanos_wasd_setas_f_e_g_e_richlog():
 
             assert len(log.lines) > initial_lines
 
-            # G na casa inicial sai da caverna e abre ResultScreen.
+            # G na casa inicial encerra a partida mantendo a GameScreen aberta até clicar em "Ver resultado".
             await pilot.press("g")
+            assert isinstance(app.screen, GameScreen)
+            assert game.env.is_over() is True
+            assert str(game.query_one("#finish-game", Button).label) == "Ver resultado"
+            await pilot.click("#finish-game")
             assert isinstance(app.screen, ResultScreen)
             assert app.screen.result.outcome is Outcome.LEFT_WITHOUT_GOLD
 
@@ -190,8 +194,10 @@ def test_reproduzir_mesma_partida_pela_seed_na_tela_de_resultado():
             assert isinstance(app.screen, GameScreen)
             original_layout = app.screen.env.layout()
 
-            # Encerra saindo em (0, 0) com G.
+            # Encerra saindo em (0, 0) com G e abre ResultScreen pelo botão "Ver resultado".
             await pilot.press("g")
+            assert isinstance(app.screen, GameScreen)
+            await pilot.click("#finish-game")
             assert isinstance(app.screen, ResultScreen)
             assert app.screen.result.session.world.seed == 98765
 

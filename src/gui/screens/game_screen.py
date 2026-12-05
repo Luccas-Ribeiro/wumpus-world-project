@@ -17,6 +17,7 @@ from src.agents.probabilistic_agent import ProbabilisticAgent
 from src.core.environment import TURN_ORDER, WumpusEnvironment
 from src.core.generator import START
 from src.core.models import Action, Direction, Percept, Position
+from src.gui.screens.result_screen import OUTCOME_TITLES
 from src.gui.state import (
     ACTUATOR_LABELS,
     ActuatorType,
@@ -155,6 +156,8 @@ class GameScreen(Screen[None]):
         if self._agent is not None:
             self._agent.reset(session.world.size)
 
+            if isinstance(self._agent, ProbabilisticAgent):
+                self._agent.observe(self._env.percepts())
         self._step_delay: float | None = session.step_delay
         self._auto_running: bool = False
         self._auto_timer: Timer | None = None
@@ -424,6 +427,7 @@ class GameScreen(Screen[None]):
             or self._finished
             or self._step_delay is None
         ):
+        if self._agent is None or self._finished or self._env.is_over() or self._step_delay is None:
             return
 
         self._step_delay = max(
@@ -447,6 +451,7 @@ class GameScreen(Screen[None]):
             or self._finished
             or self._step_delay is None
         ):
+        if self._agent is None or self._finished or self._env.is_over() or self._step_delay is None:
             return
 
         self._step_delay = min(
@@ -595,7 +600,7 @@ class GameScreen(Screen[None]):
             self._refresh_ui()
 
             if self._env.is_over():
-                self._finish_game()
+                self._handle_game_over()
                 return
 
     def _format_percepts(self, percepts: list[Percept]) -> str:
@@ -611,6 +616,8 @@ class GameScreen(Screen[None]):
         if self._agent is None:
             return None
 
+        if self._env.is_over():
+            return "Encerrada"
         if self._step_delay is None:
             return "Passo a passo (Espaço)"
 
@@ -649,6 +656,20 @@ class GameScreen(Screen[None]):
             execution_label=self._execution_label(),
             pit_prior=pit_prior,
         )
+
+    def _handle_game_over(self) -> None:
+        """Mantém o estado final visível na GameScreen até o usuário abrir o resultado."""
+        self._stop_auto_timer()
+        outcome_title = OUTCOME_TITLES[self._env.outcome()]
+        self.query_one("#event-log", RichLog).write(
+            f"[bold yellow]Partida encerrada:[/] {escape(outcome_title)} "
+            f'· [dim]Clique em "Ver resultado" para continuar[/]'
+        )
+        finish_button = self.query_one("#finish-game", Button)
+        finish_button.label = "Ver resultado"
+        finish_button.variant = "success"
+        finish_button.focus()
+        self._refresh_ui()
 
     def _finish_game(self) -> None:
         if self._finished:

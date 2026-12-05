@@ -177,6 +177,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   │   └── probabilistic_agent.py
 │   ├── simulation/                # Benchmark: execução em lote (sem interface)
 │   │   ├── benchmark_config.py    # BenchmarkConfig (contrato entre GUI e simulation)
+│   │   ├── agents.py              # Agentes que o benchmark sabe criar (registrar os novos aqui)
 │   │   ├── seeds.py               # Geração da lista de seeds compartilhada
 │   │   ├── runner.py              # Executa episódios e reporta progresso
 │   │   ├── metrics.py             # Métricas por episódio
@@ -349,15 +350,44 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   #### 7.A — Runner sem interface (`simulation/`)
   
-  - [ ] **7.A.1** `BenchmarkConfig` (dataclass imutável): tamanho da grade, poços (quantidade ou proporção), quantidade de episódios, lista de seeds, combinações agente + motor (incluindo parâmetros específicos, como a política de fallback do lógico e o limiar de risco do probabilístico), limite de passos por episódio e limite de tempo por decisão. Esse objeto é o contrato entre a GUI e o `simulation/`.
-  - [ ] **7.A.2** `seeds.py`: gera a lista de seeds **uma única vez** por benchmark (faixa `0..N-1` ou lista explícita). Todos os agentes usam exatamente essa lista.
-  - [ ] **7.A.3** `runner.py`: executa os episódios de cada combinação e reporta progresso por callback, para a GUI poder mostrar a barra sem depender do `runner`.
-  - [ ] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), solvabilidade do mundo (`has_safe_path`), pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
-  - [ ] **7.A.5** `stats.py`: agregação por combinação agente + motor e por configuração. Inclui taxa de vitória, pontuação média e desvio padrão, taxa de morte por poço e por Wumpus, e tempo médio por decisão. Os resultados também são separados por solvabilidade: vitórias em mundos com caminho seguro são o teto teórico do agente lógico.
-  - [ ] **7.A.6** `storage.py`: grava em `data/benchmarks/<timestamp>/` a config (JSON), os resultados por episódio (CSV) e o resumo agregado (JSON).
-  - [ ] **7.A.7** *(opcional)* Testes: a mesma config produz os mesmos resultados, e o limite de tempo encerra o episódio sem travar o benchmark.
+  - [x] **7.A.1** `BenchmarkConfig` (dataclass imutável): tamanho da grade, poços (quantidade ou proporção), quantidade de episódios, lista de seeds, combinações agente + motor (incluindo parâmetros específicos, como a política de fallback do lógico e o limiar de risco do probabilístico), limite de passos por episódio e limite de tempo por decisão. Esse objeto é o contrato entre a GUI e o `simulation/`.
+  - [x] **7.A.2** `seeds.py`: gera a lista de seeds **uma única vez** por benchmark (faixa `0..N-1` ou lista explícita). Todos os agentes usam exatamente essa lista.
+  - [x] **7.A.3** `runner.py`: executa os episódios de cada combinação e reporta progresso por callback, para a GUI poder mostrar a barra sem depender do `runner`.
+  - [x] **7.A.4** `metrics.py`: métricas por episódio. Resultado (vitória, morte por poço, morte pelo Wumpus, sem saída, timeout), solvabilidade do mundo (`has_safe_path`), pontuação, passos, flechas usadas, células exploradas, nº de inferências e tempo por decisão.
+  - [x] **7.A.5** `stats.py`: agregação por combinação agente + motor e por configuração. Inclui taxa de vitória, pontuação média e desvio padrão, taxa de morte por poço e por Wumpus, e tempo médio por decisão. Os resultados também são separados por solvabilidade: vitórias em mundos com caminho seguro são o teto teórico do agente lógico.
+  - [x] **7.A.6** `storage.py`: grava em `data/benchmarks/<timestamp>/` a config (JSON), os resultados por episódio (CSV) e o resumo agregado (JSON).
+  - [x] **7.A.7** *(opcional)* Testes: a mesma config produz os mesmos resultados, e o limite de tempo encerra o episódio sem travar o benchmark.
   
   ✅ **Pronto quando:** um script roda N episódios com o agente aleatório e grava config + resultados, e rodar a mesma config de novo produz exatamente os mesmos números.
+
+  **Como usar:**
+
+  ```bash
+  python -m scripts.run_benchmark --size 4 --episodes 100
+  python -m scripts.run_benchmark --size 6 --episodes 100 --agent "Agente Aleatório" --pit-ratio 0.25
+  ```
+
+  Pelo código (é o que a tela da 7.B vai usar):
+
+  ```python
+  from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
+  from src.simulation.runner import run_benchmark
+  from src.simulation.stats import summarize
+  from src.simulation.storage import save_benchmark
+
+  config = BenchmarkConfig(size=4, episodes=100, agents=(AgentSpec("Agente Aleatório"),))
+  results = run_benchmark(config, on_progress=lambda feitos, total: ...)
+  summarize(results)              # um resumo por agente
+  save_benchmark(config, results) # data/benchmarks/<data_hora>/
+  ```
+
+  **Pra quem está fazendo as fases 5 e 6:** pra o agente de vocês entrar no benchmark, é só registrar em `src/simulation/agents.py` uma função `(spec, seed) -> Agent`. O `spec.engine` traz o nome do motor e `spec.option("fallback")`/`spec.option("limiar")` os parâmetros. Se o agente tiver um atributo `engine` com `stats` (os motores da fase 4 já têm), o número de inferências por episódio entra sozinho nas métricas.
+
+  **Observações:**
+
+  * O limite de tempo é checado depois de cada decisão (não dá pra interromper uma chamada no meio em Python). Se uma decisão passar do limite, o episódio acaba como `timeout`.
+  * Episódios que chegam no `max_steps` (500 por padrão) acabam como `step_limit`. O agente aleatório quase nunca chega lá, porque morre antes.
+  * O agente aleatório ganha ~2% no 4x4 e no 6x6, o que serve de piso pra comparar.
   
   #### 7.B — Tela de benchmark na GUI (`gui/screens/`)
   

@@ -1,0 +1,237 @@
+"""Testes do benchmark sem interface (fase 7.A)."""
+
+import time
+from dataclasses import replace
+
+import pytest
+
+from src.agents.agent_base import Agent
+from src.core.models import Action, Percept
+from src.simulation import agents as agent_registry
+from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
+from src.simulation.metrics import EpisodeOutcome, EpisodeResult
+from src.simulation.runner import run_benchmark
+from src.simulation.seeds import benchmark_seeds
+from src.simulation.stats import summarize, summarize_agent
+from src.simulation.storage import list_benchmarks, load_benchmark, save_benchmark
+
+RANDOM = AgentSpec("Agente Aleatório")
+
+
+def config(**changes) -> BenchmarkConfig:
+    base = BenchmarkConfig(size=4, episodes=20, agents=(RANDOM,), max_steps=200)
+    return replace(base, **changes)
+
+
+def without_times(results: list[EpisodeResult]) -> list[EpisodeResult]:
+    # o tempo muda de uma rodada pra outra, o resto tem que ser igual
+    return [replace(r, mean_decision_seconds=0.0, max_decision_seconds=0.0) for r in results]
+
+
+class ClimbAgent(Agent):
+    """Sai da caverna na primeira jogada."""
+
+    name = "Sai logo"
+
+    def reset(self, size: int) -> None:
+        pass
+
+    def act(self, percepts: list[Percept]) -> Action:
+        return Action.CLIMB
+
+
+class SlowAgent(ClimbAgent):
+    name = "Lento"
+
+    def act(self, percepts: list[Percept]) -> Action:
+        time.sleep(0.05)
+        return Action.TURN_LEFT
+
+
+class FakeEngine:
+    class stats:
+        inferences = 0
+
+
+class CountingAgent(ClimbAgent):
+    """Finge que faz 5 inferências por decisão, como se tivesse um motor."""
+
+    name = "Contador"
+
+    def __init__(self) -> None:
+        self.engine = FakeEngine()
+        self.engine.stats = FakeEngine.stats()
+
+    def act(self, percepts: list[Percept]) -> Action:
+        self.engine.stats.inferences += 5
+        return Action.TURN_LEFT if self.engine.stats.inferences < 15 else Action.CLIMB
+
+
+@pytest.fixture
+def fake_agents(monkeypatch):
+    builders = dict(agent_registry.AGENT_BUILDERS)
+    builders[ClimbAgent.name] = lambda spec, seed: ClimbAgent()
+    builders[SlowAgent.name] = lambda spec, seed: SlowAgent()
+    builders[CountingAgent.name] = lambda spec, seed: CountingAgent()
+    monkeypatch.setattr(agent_registry, "AGENT_BUILDERS", builders)
+
+
+def test_seeds_em_faixa_ou_lista_explicita():
+    assert benchmark_seeds(config(episodes=3, first_seed=10)) == (10, 11, 12)
+    assert benchmark_seeds(config(episodes=2, seeds=(7, 99))) == (7, 99)
+
+
+def test_config_recusa_valores_invalidos():
+    for bad in (
+        dict(size=3),
+        dict(episodes=0),
+        dict(agents=()),
+        dict(pit_count=2, pit_ratio=0.3),
+        dict(pit_ratio=1.5),
+        dict(seeds=(1, 2)),
+        dict(max_steps=0),
+        dict(decision_time_limit=0),
+        dict(pit_count=999),
+    ):
+        with pytest.raises(ValueError):
+            config(**bad)
+
+
+def test_proporcao_de_pocos_igual_a_tela_de_configuracao():
+    assert config().world_config(1).pit_count is None  # padrão
+    assert config(pit_ratio=0.4).world_config(1).pit_count == 6  # 0.4 * 15 células
+    assert config(pit_count=2).world_config(1).pit_count == 2
+
+
+def test_mesma_config_da_os_mesmos_resultados():
+    first = run_benchmark(config())
+    second = run_benchmark(config())
+    assert without_times(first) == without_times(second)
+    assert {r.seed for r in first} == set(range(20))
+
+
+def test_todos_os_agentes_jogam_os_mesmos_mundos(fake_agents):
+    results = run_benchmark(config(episodes=5, agents=(RANDOM, AgentSpec(ClimbAgent.name))))
+    seeds_by_agent = {}
+    for r in results:
+        seeds_by_agent.setdefault(r.agent, []).append(r.seed)
+    assert seeds_by_agent == {"Agente Aleatório": [0, 1, 2, 3, 4], "Sai logo": [0, 1, 2, 3, 4]}
+
+    # a solvabilidade depende só do mundo, então tem que bater entre os agentes
+    solvable = {(r.agent, r.seed): r.solvable for r in results}
+    assert all(solvable[("Agente Aleatório", s)] == solvable[("Sai logo", s)] for s in range(5))
+
+
+def test_metricas_de_um_episodio_simples(fake_agents):
+    [result] = run_benchmark(config(episodes=1, agents=(AgentSpec(ClimbAgent.name),)))
+    assert result.outcome is EpisodeOutcome.LEFT_WITHOUT_GOLD
+    assert result.steps == 1
+    assert result.score == -1
+    assert result.cells_explored == 1
+    assert result.arrows_used == 0
+    assert result.inferences is None
+
+
+def test_limite_de_passos_encerra_o_episodio():
+    results = run_benchmark(config(max_steps=3))
+    assert all(r.steps <= 3 for r in results)
+    assert any(r.outcome is EpisodeOutcome.STEP_LIMIT for r in results)
+
+
+def test_limite_de_tempo_encerra_o_episodio(fake_agents):
+    cfg = config(episodes=1, agents=(AgentSpec(SlowAgent.name),), decision_time_limit=0.01)
+    [result] = run_benchmark(cfg)
+    assert result.outcome is EpisodeOutcome.TIMEOUT
+    assert result.steps == 1
+
+
+def test_conta_inferencias_quando_o_agente_tem_motor(fake_agents):
+    [result] = run_benchmark(config(episodes=1, agents=(AgentSpec(CountingAgent.name),)))
+    assert result.inferences == 15
+    assert result.steps == 3
+
+
+def test_progresso_chega_no_total():
+    calls = []
+    run_benchmark(config(episodes=4), lambda done, total: calls.append((done, total)))
+    assert calls == [(1, 4), (2, 4), (3, 4), (4, 4)]
+
+
+def test_agente_desconhecido():
+    with pytest.raises(ValueError):
+        run_benchmark(config(agents=(AgentSpec("Oráculo"),)))
+
+
+def episode(outcome, score, solvable=True, agent="A", steps=10, mean=0.001):
+    return EpisodeResult(
+        agent=agent, seed=0, outcome=outcome, solvable=solvable, score=score, steps=steps,
+        arrows_used=0, cells_explored=3, inferences=None,
+        mean_decision_seconds=mean, max_decision_seconds=mean,
+    )
+
+
+def test_estatisticas_por_agente():
+    results = [
+        episode(EpisodeOutcome.WIN, 990, solvable=True),
+        episode(EpisodeOutcome.FELL_IN_PIT, -1010, solvable=True),
+        episode(EpisodeOutcome.EATEN_BY_WUMPUS, -1010, solvable=False),
+        episode(EpisodeOutcome.STEP_LIMIT, -500, solvable=False, steps=30, mean=0.002),
+    ]
+    s = summarize_agent("A", results)
+    assert s.episodes == 4 and s.wins == 1
+    assert s.win_rate == 0.25
+    assert s.mean_score == pytest.approx(-382.5)
+    assert s.std_score == pytest.approx(946.06, abs=0.01)  # sqrt(2685075 / 3)
+    assert s.pit_death_rate == s.wumpus_death_rate == s.step_limit_rate == 0.25
+    assert s.solvable_episodes == 2
+    assert s.solvable_win_rate == 0.5
+    assert s.unsolvable_win_rate == 0.0
+    # (3 * 10 * 0.001 + 30 * 0.002) / 60 decisões
+    assert s.mean_decision_seconds == pytest.approx(0.0015)
+    assert s.mean_inferences is None
+
+
+def test_resumo_separa_os_agentes_na_ordem():
+    results = [episode(EpisodeOutcome.WIN, 990, agent="B"), episode(EpisodeOutcome.WIN, 990, agent="A")]
+    assert [s.agent for s in summarize(results)] == ["B", "A"]
+    assert summarize(results)[0].std_score == 0.0
+    assert summarize(results)[0].unsolvable_win_rate is None
+
+
+def test_opcoes_do_agente():
+    spec = AgentSpec("Agente Lógico", "DPLL", options=(("fallback", "arriscar"), ("limiar", 0.3)))
+    assert spec.option("fallback") == "arriscar"
+    assert spec.option("outra", 1) == 1
+    assert spec.label == "Agente Lógico (DPLL, fallback=arriscar, limiar=0.3)"
+    assert AgentSpec("Agente Aleatório").label == "Agente Aleatório"
+
+
+def test_salvar_e_carregar_benchmark(tmp_path):
+    cfg = config(episodes=5, pit_ratio=0.3, seeds=(3, 1, 4, 1, 5))
+    results = run_benchmark(cfg)
+    folder = save_benchmark(cfg, results, root=tmp_path)
+
+    assert {p.name for p in folder.iterdir()} == {"config.json", "episodes.csv", "summary.json"}
+    loaded_config, loaded_results = load_benchmark(folder)
+    assert loaded_config == cfg
+    assert loaded_results == results
+
+    # rodar de novo a config salva dá os mesmos números
+    assert without_times(run_benchmark(loaded_config)) == without_times(results)
+
+
+def test_opcoes_sobrevivem_ao_json(tmp_path, fake_agents):
+    spec = AgentSpec(ClimbAgent.name, "DPLL", options=(("fallback", "voltar"), ("limiar", 0.25)))
+    cfg = config(episodes=1, agents=(spec,))
+    folder = save_benchmark(cfg, run_benchmark(cfg), root=tmp_path)
+    assert load_benchmark(folder)[0] == cfg
+
+
+def test_lista_benchmarks_do_mais_novo_pro_mais_velho(tmp_path):
+    cfg = config(episodes=1)
+    results = run_benchmark(cfg)
+    first = save_benchmark(cfg, results, root=tmp_path)
+    second = save_benchmark(cfg, results, root=tmp_path)  # mesmo segundo: ganha sufixo
+    assert first != second
+    assert set(list_benchmarks(tmp_path)) == {first, second}
+    assert list_benchmarks(tmp_path / "nao-existe") == []

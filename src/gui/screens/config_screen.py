@@ -5,6 +5,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Input, Label, Select
 
+from src.agents.probabilistic_agent import DEFAULT_RISK_THRESHOLD
 from src.core.config import (
     DEFAULT_PIT_RATIO,
     MAX_SIZE,
@@ -13,6 +14,7 @@ from src.core.config import (
     random_seed,
 )
 from src.gui.state import ACTUATOR_LABELS, ActuatorType, GameSessionConfig, PitMode
+from src.inference.probabilistic import DEFAULT_PROBABILISTIC_ENGINE, PROBABILISTIC_ENGINES
 
 PIT_MODE_OPTIONS: list[tuple[str, str]] = [
     ("Proporção (0.0 a 1.0)", PitMode.RATIO.value),
@@ -21,6 +23,10 @@ PIT_MODE_OPTIONS: list[tuple[str, str]] = [
 
 ACTUATOR_OPTIONS: list[tuple[str, str]] = [
     (ACTUATOR_LABELS[actuator], actuator.value) for actuator in ActuatorType
+]
+
+PROB_ENGINE_OPTIONS: list[tuple[str, str]] = [
+    (engine_class.name, engine_id) for engine_id, engine_class in PROBABILISTIC_ENGINES.items()
 ]
 
 
@@ -126,6 +132,8 @@ class ConfigurationScreen(Screen[None]):
             if initial and initial.step_delay is not None
             else ""
         )
+        default_engine = initial.prob_engine if initial else DEFAULT_PROBABILISTIC_ENGINE
+        default_risk = str(initial.risk_threshold if initial else DEFAULT_RISK_THRESHOLD)
 
         yield Header()
         with VerticalScroll(id="config-scroll"):
@@ -180,6 +188,23 @@ class ConfigurationScreen(Screen[None]):
                         id="speed-input",
                     )
 
+            with Horizontal(classes="field-row", id="prob-row"):
+                with Vertical(classes="field-col"):
+                    yield Label("Motor probabilístico:", classes="field-label")
+                    yield Select(
+                        PROB_ENGINE_OPTIONS,
+                        value=default_engine,
+                        allow_blank=False,
+                        id="prob-engine-select",
+                    )
+                with Vertical(classes="field-col-last"):
+                    yield Label("Risco máximo aceito (0.0 a 1.0):", classes="field-label")
+                    yield Input(
+                        value=default_risk,
+                        placeholder=str(DEFAULT_RISK_THRESHOLD),
+                        id="risk-threshold-input",
+                    )
+
             yield Label("", id="config-error")
 
             with Horizontal(classes="actions-row"):
@@ -188,8 +213,17 @@ class ConfigurationScreen(Screen[None]):
 
     def on_mount(self) -> None:
         self.query_one("#start-game", Button).focus()
+        actuator = self.query_one("#actuator-select", Select).value
+        self._show_probabilistic_options(str(actuator))
+
+    def _show_probabilistic_options(self, actuator_value: str) -> None:
+        """Os campos do agente probabilístico só aparecem quando ele é o atuador."""
+        self.query_one("#prob-row").display = actuator_value == ActuatorType.AGENT_PROBABILISTIC.value
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "actuator-select":
+            self._show_probabilistic_options(str(event.value))
+            return
         if event.select.id != "pit-mode-select":
             return
 
@@ -291,12 +325,26 @@ class ConfigurationScreen(Screen[None]):
             if step_delay <= 0:
                 raise ValueError("Velocidade deve ser maior que zero (ex.: 0.25).")
 
+        prob_engine = str(self.query_one("#prob-engine-select", Select).value)
+        risk_threshold = DEFAULT_RISK_THRESHOLD
+        if actuator is ActuatorType.AGENT_PROBABILISTIC:
+            risk_raw = self.query_one("#risk-threshold-input", Input).value.strip()
+            if risk_raw:
+                try:
+                    risk_threshold = float(risk_raw.replace(",", "."))
+                except ValueError as exc:
+                    raise ValueError("Risco máximo deve ser um número decimal (ex.: 0.35).") from exc
+            if not 0.0 <= risk_threshold <= 1.0:
+                raise ValueError("Risco máximo deve estar entre 0.0 e 1.0.")
+
         return GameSessionConfig(
             world=world,
             actuator=actuator,
             pit_mode=pit_mode,
             pit_ratio=pit_ratio,
             step_delay=step_delay,
+            prob_engine=prob_engine,
+            risk_threshold=risk_threshold,
         )
 
     def _try_start(self) -> None:

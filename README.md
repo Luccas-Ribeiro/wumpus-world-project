@@ -40,8 +40,8 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | | **Flecha única** para o agente | [x] |
 | **Agentes lógicos** | Base de conhecimento com `TELL` / `ASK` | [x] |
 | | Motores: DPLL, Resolução (CNF) e Encadeamento para frente, selecionáveis pela interface | [ ] |
-| **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [ ] |
-| | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [ ] |
+| **Agentes probabilísticos** | Motores: Enumeração e Eliminação de variáveis, selecionáveis pela interface | [x] |
+| | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [x] |
 | **Interface** | Escolha do atuador (você ou um agente) | [x] |
 | | Avanço da simulação por tecla, com percepções e ações exibidas em log lateral a cada passo | [x] |
 | | Tela de benchmark: mesma configuração e mesmas seeds para todos os agentes | [ ] |
@@ -60,6 +60,8 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 * O agente **nunca acessa o ambiente diretamente**. Ele só recebe percepções, então o modo "mundo claro" é só uma opção de visualização da GUI.
 * A GUI não contém regras do jogo. Ela apenas lê o estado do ambiente e do agente.
 * Como o **Wumpus se move**, o conhecimento sobre ele fica separado do conhecimento sobre os poços: as crenças sobre a posição do Wumpus são **revisadas a cada vez que ele se move** (descarte seletivo das evidências de fedor e ausência de Wumpus, reconstruindo a partir da percepção atual), enquanto os poços continuam estáticos. Isso vale tanto para a `LogicalKB` quanto para a `ProbabilisticKB`.
+* **Agente probabilístico:** a cada passo faz `TELL` das percepções e calcula `P(poço)` de todas as células. Entre as células desconhecidas vizinhas das visitadas, ignora as com risco (poço ou Wumpus) acima do **limiar de risco** (padrão 35%, configurável na tela de configuração) e vai à de menor custo esperado, `passos + 1000 · risco`. Se nenhuma é aceitável, volta ao início e sai da caverna. Atira a flecha quando a probabilidade de o Wumpus estar na linha de tiro chega a 50%.
+* **Heatmap:** mostra apenas o risco de **poço**, que é estável. O risco de Wumpus é tratado à parte, com a evidência mais recente apenas (uniforme sobre as posições compatíveis com os fedores desde o último movimento dele), e entra só na decisão do agente.
 
 ### Motores de inferência
 
@@ -163,8 +165,11 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │   │   │   ├── resolution.py
 │   │   │   └── forward_chaining.py
 │   │   └── probabilistic/
+│   │       ├── __init__.py        # Registro id → classe dos motores
+│   │       ├── problem.py         # Evidências e fronteira extraídas da ProbabilisticKB
 │   │       ├── enumeration.py
-│   │       └── variable_elimination.py
+│   │       ├── variable_elimination.py
+│   │       └── wumpus.py          # Risco de Wumpus (evidência mais recente)
 │   ├── agents/                    # Quem joga
 │   │   ├── agent_base.py
 │   │   ├── random_agent.py        # Baseline para comparação
@@ -190,7 +195,10 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │       └── widgets/
 ├── tests/                         # Testes obrigatórios (pytest)
 │   ├── test_world.py              # Mesma seed gera o mesmo mundo
-│   └── test_inference.py          # Exemplo do AIMA e consistência entre motores
+│   ├── test_inference.py          # Motores lógicos (Fase 4)
+│   ├── test_inference_probabilistic.py  # Exemplo do AIMA e consistência entre motores (Fase 6)
+│   ├── test_probabilistic_agent.py
+│   └── test_gui_probabilistic.py  # Heatmap e seletor de motor na GUI
 ├── data/                          # Resultados exportados e histórico de seeds
 │   └── benchmarks/                # Um diretório por benchmark: config + resultados
 ├── assets/                        # Prints, GIFs e gráficos
@@ -319,15 +327,15 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   **Objetivo:** raciocínio sob incerteza, com heatmap em tempo real.
   
-  - [ ] **6.1** Modelo: cada célula tem poço independente com probabilidade `p`, e a brisa é determinística em função dos vizinhos.
-  - [ ] **6.2** **Inferência por enumeração**: calcular `P(Poço_x_y | evidências)` separando células de fronteira das demais.
-  - [ ] **6.3** **Eliminação de variáveis**: fatores, restrição por evidência, produto, soma, normalização e ordem de eliminação.
-  - [ ] **6.4** Interface comum `ProbabilisticEngine` e registro de motores para a GUI.
-  - [ ] **6.5** **Teste obrigatório** (`tests/test_inference.py`): validar com o exemplo do AIMA (`p = 0,2`, brisas em duas células vizinhas à origem): ≈ 0,31 para `[1,3]` e `[3,1]` e ≈ 0,86 para `[2,2]`. Enumeração e Eliminação devem coincidir.
-  - [ ] **6.6** **Wumpus móvel:** como o fedor só reflete a posição do Wumpus no momento da percepção (3.7), a evidência sobre ele deve ser descartada a cada vez que ele se move, mantendo apenas a evidência de poços (estática). Documentar essa simplificação: o heatmap trata o risco de poço, que é estável; o risco de Wumpus é tratado à parte, com a evidência mais recente apenas.
-  - [ ] **6.7** Agente probabilístico: escolhe a célula de menor risco de poço (via `ProbabilisticKB`), com limiar de risco configurável (voltando à saída quando toda a fronteira exceder o limiar), e estima o risco do Wumpus separadamente a partir das evidências recentes de fedor (`kb.stenches`) para decidir quando atirar.
-  - [ ] **6.8** **Heatmap em tempo real, embutido na grade:** a cada passo, recalcular `P(Poço_x_y | evidências)` para todas as células e atualizar a cor de fundo do widget da grade (Fase 2.3) proporcionalmente ao risco, sem abrir uma tela separada. Isso é viável porque o widget já é redesenhado a cada turno, então basta mapear probabilidade → cor (ex.: verde a vermelho) e aplicar como estilo da célula.
-  - [ ] **6.9** Integrar na GUI: o heatmap aparece ligado durante toda a expedição do agente probabilístico, e desligado nos demais modos.
+  - [x] **6.1** Modelo: cada célula tem poço independente com probabilidade `p`, e a brisa é determinística em função dos vizinhos.
+  - [x] **6.2** **Inferência por enumeração**: calcular `P(Poço_x_y | evidências)` separando células de fronteira das demais.
+  - [x] **6.3** **Eliminação de variáveis**: fatores, restrição por evidência, produto, soma, normalização e ordem de eliminação.
+  - [x] **6.4** Interface comum `ProbabilisticEngine` e registro de motores para a GUI.
+  - [x] **6.5** **Teste obrigatório** (`tests/test_inference.py`): validar com o exemplo do AIMA (`p = 0,2`, brisas em duas células vizinhas à origem): ≈ 0,31 para `[1,3]` e `[3,1]` e ≈ 0,86 para `[2,2]`. Enumeração e Eliminação devem coincidir.
+  - [x] **6.6** **Wumpus móvel:** como o fedor só reflete a posição do Wumpus no momento da percepção (3.7), a evidência sobre ele deve ser descartada a cada vez que ele se move, mantendo apenas a evidência de poços (estática). Documentar essa simplificação: o heatmap trata o risco de poço, que é estável; o risco de Wumpus é tratado à parte, com a evidência mais recente apenas.
+  - [x] **6.7** Agente probabilístico: escolhe a célula de menor risco de poço (via `ProbabilisticKB`), com limiar de risco configurável (voltando à saída quando toda a fronteira exceder o limiar), e estima o risco do Wumpus separadamente a partir das evidências recentes de fedor (`kb.stenches`) para decidir quando atirar.
+  - [x] **6.8** **Heatmap em tempo real, embutido na grade:** a cada passo, recalcular `P(Poço_x_y | evidências)` para todas as células e atualizar a cor de fundo do widget da grade (Fase 2.3) proporcionalmente ao risco, sem abrir uma tela separada. Isso é viável porque o widget já é redesenhado a cada turno, então basta mapear probabilidade → cor (ex.: verde a vermelho) e aplicar como estilo da célula.
+  - [x] **6.9** Integrar na GUI: o heatmap aparece ligado durante toda a expedição do agente probabilístico, e desligado nos demais modos.
   
   ✅ **Pronto quando:** o agente probabilístico joga pela interface e a própria grade muda de cor a cada passo, refletindo o risco de poço em tempo real (somente neste modelo).
   

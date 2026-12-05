@@ -15,13 +15,14 @@ def test_configuracao_modo_agente_passo_a_passo_e_velocidade():
     async def run():
         app = WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
-            # Velocidade inválida exibe erro.
+            # Velocidade inválida (negativa, NaN e inf) exibe erro.
             app.screen.query_one("#actuator-select", Select).value = ActuatorType.AGENT_RANDOM.value
-            app.screen.query_one("#speed-input", Input).value = "-0.5"
-            await pilot.click("#start-game")
-            await pilot.pause(0.25)
-            assert isinstance(app.screen, ConfigurationScreen)
-            assert "Velocidade" in str(app.screen.query_one("#config-error", Label).content)
+            for invalid_speed in ("-0.5", "nan", "inf"):
+                app.screen.query_one("#speed-input", Input).value = invalid_speed
+                await pilot.click("#start-game")
+                await pilot.pause(0.25)
+                assert isinstance(app.screen, ConfigurationScreen)
+                assert "Velocidade" in str(app.screen.query_one("#config-error", Label).content)
 
             # Velocidade vazia -> padrão passo a passo (step_delay=None).
             app.screen.query_one("#speed-input", Input).value = ""

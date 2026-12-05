@@ -60,8 +60,10 @@ def test_configuracao_valida_campos_e_aplica_seed_e_pocos_fixos():
 
             # Configuração válida com quantidade fixa de poços e seed explícita.
             app.screen.query_one("#size-input", Input).value = "5"
+            app.screen.query_one("#pit-value-input", Input).value = "0,2"
             app.screen.query_one("#pit-mode-select", Select).value = PitMode.COUNT.value
             await pilot.pause()
+            assert app.screen.query_one("#pit-value-input", Input).value == "3"
             app.screen.query_one("#pit-value-input", Input).value = "2"
             app.screen.query_one("#seed-input", Input).value = "12345"
             await pilot.click("#start-game")

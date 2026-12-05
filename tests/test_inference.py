@@ -97,8 +97,9 @@ def test_dpll_detecta_satisfazibilidade():
     assert engine.satisfiable([])
 
 
-def test_dpll_lida_com_kb_inconsistente_e_consulta_falsa():
-    engine = DPLLEngine()
+@pytest.mark.parametrize("engine_class", COMPLETE_ENGINES)
+def test_motores_completos_lidam_com_kb_inconsistente_e_consulta_falsa(engine_class):
+    engine = engine_class()
     assert engine.entails(SentenceKB(S.false), A)
     assert engine.entails(SentenceKB(A, Not(A)), B)
     assert engine.entails(SentenceKB(A, Not(A)), S.false)
@@ -236,4 +237,14 @@ def test_resolucao_desiste_ao_atingir_o_limite_de_clausulas():
 
     engine = ResolutionEngine(max_clauses=3)
     assert not engine.entails(kb, query)  # False aqui quer dizer que não conseguiu provar
+    assert engine.stats.limit_hits == 1
+
+
+def test_resolucao_respeita_limite_de_tempo_mesmo_sem_gerar_clausulas_novas():
+    # Muitos pares que geram tautologias ou duplicatas (ex.: A ∨ B ∨ ¬C com ¬A ∨ ¬B ∨ C)
+    vars_ = [Symbol(f"V{i}") for i in range(25)]
+    sentences = [Or(A, v, Not(B)) for v in vars_] + [Or(Not(A), Not(v), B) for v in vars_]
+    kb = SentenceKB(*sentences)
+    engine = ResolutionEngine(max_clauses=100_000, max_seconds=0.0)
+    assert not engine.entails(kb, Not(A))
     assert engine.stats.limit_hits == 1

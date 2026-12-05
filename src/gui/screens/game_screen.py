@@ -1,3 +1,4 @@
+
 """Tela de execução da partida: modos humano e agente, RichLog, seed e modo claro (Tasks 2.4–2.7)."""
 
 from collections.abc import Mapping
@@ -11,6 +12,7 @@ from textual.timer import Timer
 from textual.widgets import Button, Footer, Header, Label, RichLog
 
 from src.agents.agent_base import Agent
+from src.agents.logical_agent import LogicalAgent
 from src.agents.probabilistic_agent import ProbabilisticAgent
 from src.core.environment import TURN_ORDER, WumpusEnvironment
 from src.core.generator import START
@@ -47,14 +49,18 @@ PERCEPT_RICH: dict[Percept, str] = {
 
 
 def turn_actions(current: Direction, target: Direction) -> list[Action]:
-    """Calcula a menor sequência de giros (TURN_LEFT/TURN_RIGHT) de `current` até `target`."""
+    """Calcula a menor sequência de giros de current até target."""
     diff = (TURN_ORDER.index(target) - TURN_ORDER.index(current)) % 4
+
     if diff == 0:
         return []
+
     if diff == 1:
         return [Action.TURN_RIGHT]
+
     if diff == 2:
         return [Action.TURN_RIGHT, Action.TURN_RIGHT]
+
     return [Action.TURN_LEFT]
 
 
@@ -139,19 +145,25 @@ class GameScreen(Screen[None]):
 
     def __init__(self, session: GameSessionConfig) -> None:
         super().__init__()
+
         self._session = session
         self._env = WumpusEnvironment()
         self._env.reset(session.world)
+
         self._agent: Agent | None = build_agent(session)
+
         if self._agent is not None:
             self._agent.reset(session.world.size)
+
         self._step_delay: float | None = session.step_delay
         self._auto_running: bool = False
         self._auto_timer: Timer | None = None
+
         self._visited: set[Position] = {START}
         self._known_percepts: dict[Position, set[Percept]] = {
             START: set(self._env.percepts()),
         }
+
         self._light_mode: bool = session.light_mode
         self._heatmap_colors: dict[Position, str] | None = None
         self._pit_risks: dict[Position, float] | None = None
@@ -188,12 +200,19 @@ class GameScreen(Screen[None]):
 
     def compose(self) -> ComposeResult:
         actuator_label = ACTUATOR_LABELS[self._session.actuator]
+
         yield Header()
+
         with Horizontal(id="game-layout"):
             with Vertical(id="board-column"):
                 yield Label("Jogo", id="board-title", classes="stage-title")
+
                 with ScrollableContainer(id="grid-scroll"):
-                    yield WorldGridWidget(self._session.world.size, id="world-grid")
+                    yield WorldGridWidget(
+                        self._session.world.size,
+                        id="world-grid",
+                    )
+
             with Vertical(id="side-column"):
                 yield StatusPanel(
                     self._session.world.seed,
@@ -201,36 +220,70 @@ class GameScreen(Screen[None]):
                     is_agent=self.is_agent_mode,
                     id="status-panel",
                 )
-                yield Label("Log de Percepções e Ações", id="log-title")
-                yield RichLog(id="event-log", markup=True, wrap=True, highlight=False)
-                yield Button("Encerrar partida", id="finish-game", variant="warning")
+
+                yield Label(
+                    "Log de Percepções e Ações",
+                    id="log-title",
+                )
+
+                yield RichLog(
+                    id="event-log",
+                    markup=True,
+                    wrap=True,
+                    highlight=False,
+                )
+
+                yield Button(
+                    "Encerrar partida",
+                    id="finish-game",
+                    variant="warning",
+                )
+
         yield Footer()
 
     def on_mount(self) -> None:
         log = self.query_one("#event-log", RichLog)
         world = self._session.world
+
         log.write(
             f"[bold cyan]Partida iniciada[/] · Grade {world.size}x{world.size} "
             f"· Poços: {world.resolved_pit_count()} · Seed: [bold]{world.seed}[/]"
         )
+
         if self._agent is not None:
             if self._step_delay is not None:
                 self._start_auto_timer()
+
                 log.write(
                     f"[bold green]{self._agent.name}[/] · Modo automático "
-                    f"({self._step_delay:.2f}s/passo) · [dim]Espaço pausa/retoma[/]"
+                    f"({self._step_delay:.2f}s/passo) · "
+                    f"[dim]Espaço pausa/retoma[/]"
                 )
             else:
                 log.write(
                     f"[bold green]{self._agent.name}[/] · Modo passo a passo "
                     f"· [dim]Pressione Espaço para avançar[/]"
                 )
+
+        if isinstance(self._agent, LogicalAgent):
+            log.write(
+                f"[dim]Motor lógico: {self._session.logical_engine} · "
+                f"Fallback: {self._session.logical_fallback}[/]"
+            )
+
         if self.heatmap_enabled:
             log.write(
-                "[bold]Heatmap de risco de poço ligado:[/] [green]verde[/] = seguro, "
-                "[yellow]âmbar[/] = incerto, [red]vermelho[/] = provável poço"
+                "[bold]Heatmap de risco de poço ligado:[/] "
+                "[green]verde[/] = seguro, "
+                "[yellow]âmbar[/] = incerto, "
+                "[red]vermelho[/] = provável poço"
             )
-        log.write(f"[dim]Início (0, 0)[/] → {self._format_percepts(self._env.percepts())}")
+
+        log.write(
+            f"[dim]Início (0, 0)[/] → "
+            f"{self._format_percepts(self._env.percepts())}"
+        )
+
         self._update_heatmap()
         self._refresh_ui()
 
@@ -238,19 +291,24 @@ class GameScreen(Screen[None]):
         self._stop_auto_timer()
 
     def _update_heatmap(self) -> None:
-        """Recalcula o heatmap a partir da crença atual do agente probabilístico."""
+        """Recalcula o heatmap a partir da crença do agente probabilístico."""
         if isinstance(self._agent, ProbabilisticAgent):
             self.apply_heatmap(self._agent.risk_map())
 
     def _pit_prior(self) -> float | None:
         if not self.heatmap_enabled:
             return None
+
         world = self._session.world
         return world.resolved_pit_count() / world.free_cells()
 
-    def apply_heatmap(self, risks: Mapping[Position, float] | None) -> None:
-        """Atualiza o heatmap dinâmico da grade (usado pelo agente probabilístico)."""
+    def apply_heatmap(
+        self,
+        risks: Mapping[Position, float] | None,
+    ) -> None:
+        """Atualiza o heatmap dinâmico da grade."""
         grid = self.query_one("#world-grid", WorldGridWidget)
+
         if risks is None:
             self._heatmap_colors = None
             self._pit_risks = None
@@ -260,7 +318,12 @@ class GameScreen(Screen[None]):
         from src.gui.widgets.world_grid import risk_to_color
 
         self._pit_risks = dict(risks)
-        self._heatmap_colors = {pos: risk_to_color(risk) for pos, risk in risks.items()}
+
+        self._heatmap_colors = {
+            pos: risk_to_color(risk)
+            for pos, risk in risks.items()
+        }
+
         grid.apply_heatmap(risks)
 
     # ---- controles do modo humano ----
@@ -292,34 +355,48 @@ class GameScreen(Screen[None]):
     def action_shoot(self) -> None:
         if not self._can_human_act():
             return
+
         if self._env.arrows_left() == 0:
-            self.query_one("#event-log", RichLog).write("[dim]Você não tem mais flechas.[/]")
+            self.query_one("#event-log", RichLog).write(
+                "[dim]Você não tem mais flechas.[/]"
+            )
             return
+
         self._execute_actions([Action.SHOOT])
 
     def action_grab(self) -> None:
         if not self._can_human_act():
             return
+
         self._execute_actions([Action.GRAB])
 
     def action_climb(self) -> None:
         if not self._can_human_act():
             return
+
         self._execute_actions([Action.CLIMB])
 
     def action_toggle_light_mode(self) -> None:
         self._light_mode = not self._light_mode
         self._refresh_ui()
+
         log = self.query_one("#event-log", RichLog)
-        estado = "LIGADO (mapa revelado)" if self._light_mode else "DESLIGADO (às cegas)"
+
+        estado = (
+            "LIGADO (mapa revelado)"
+            if self._light_mode
+            else "DESLIGADO (às cegas)"
+        )
+
         log.write(f"[bold magenta]Modo claro:[/] {estado}")
 
-    # ---- controles do modo agente (Task 2.5) ----
+    # ---- controles do modo agente ----
 
     def action_agent_step_or_toggle(self) -> None:
         if isinstance(self.focused, Button):
             self.focused.press()
             return
+
         if self._agent is None or self._finished or self._env.is_over():
             return
 
@@ -328,60 +405,112 @@ class GameScreen(Screen[None]):
             return
 
         log = self.query_one("#event-log", RichLog)
+
         if self._auto_running:
             self._stop_auto_timer()
             log.write("[yellow]Execução automática pausada.[/]")
         else:
             self._start_auto_timer()
-            log.write(f"[green]Execução automática retomada ({self._step_delay:.2f}s/passo).[/]")
+            log.write(
+                f"[green]Execução automática retomada "
+                f"({self._step_delay:.2f}s/passo).[/]"
+            )
+
         self._refresh_ui()
 
     def action_speed_faster(self) -> None:
-        if self._agent is None or self._finished or self._step_delay is None:
+        if (
+            self._agent is None
+            or self._finished
+            or self._step_delay is None
+        ):
             return
-        self._step_delay = max(_MIN_STEP_DELAY, round(self._step_delay * 0.75, 2))
+
+        self._step_delay = max(
+            _MIN_STEP_DELAY,
+            round(self._step_delay * 0.75, 2),
+        )
+
         if self._auto_running:
             self._start_auto_timer()
+
         self.query_one("#event-log", RichLog).write(
-            f"[dim]Velocidade ajustada: {self._step_delay:.2f}s/passo[/]"
+            f"[dim]Velocidade ajustada: "
+            f"{self._step_delay:.2f}s/passo[/]"
         )
+
         self._refresh_ui()
 
     def action_speed_slower(self) -> None:
-        if self._agent is None or self._finished or self._step_delay is None:
+        if (
+            self._agent is None
+            or self._finished
+            or self._step_delay is None
+        ):
             return
-        self._step_delay = min(_MAX_STEP_DELAY, round(self._step_delay * 1.25, 2))
+
+        self._step_delay = min(
+            _MAX_STEP_DELAY,
+            round(self._step_delay * 1.25, 2),
+        )
+
         if self._auto_running:
             self._start_auto_timer()
+
         self.query_one("#event-log", RichLog).write(
-            f"[dim]Velocidade ajustada: {self._step_delay:.2f}s/passo[/]"
+            f"[dim]Velocidade ajustada: "
+            f"{self._step_delay:.2f}s/passo[/]"
         )
+
         self._refresh_ui()
 
     def _start_auto_timer(self) -> None:
         self._stop_auto_timer()
-        if self._step_delay is None or self._finished or self._env.is_over():
+
+        if (
+            self._step_delay is None
+            or self._finished
+            or self._env.is_over()
+        ):
             return
+
         self._auto_running = True
-        self._auto_timer = self.set_interval(self._step_delay, self._agent_step)
+
+        self._auto_timer = self.set_interval(
+            self._step_delay,
+            self._agent_step,
+        )
 
     def _stop_auto_timer(self) -> None:
         if self._auto_timer is not None:
             self._auto_timer.stop()
             self._auto_timer = None
+
         self._auto_running = False
 
     def _agent_step(self) -> None:
-        if self._agent is None or self._finished or self._env.is_over():
+        if (
+            self._agent is None
+            or self._finished
+            or self._env.is_over()
+        ):
             self._stop_auto_timer()
             return
+
         percepts = self._env.percepts()
         action = self._agent.act(percepts)
+
         if isinstance(self._agent, ProbabilisticAgent):
             self._update_heatmap()
-            self.query_one("#event-log", RichLog).write(
-                f"[dim]↳ {escape(self._agent.explanation)}[/]"
-            )
+
+        if isinstance(self._agent, (ProbabilisticAgent, LogicalAgent)):
+            explanation = escape(self._agent.explanation)
+
+            if explanation:
+                self.query_one("#event-log", RichLog).write(
+                    f"[dim]↳ {explanation}[/]"
+                )
+
         self._execute_actions([action])
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -389,6 +518,7 @@ class GameScreen(Screen[None]):
             seed_str = str(self._session.world.seed)
             self.app.copy_to_clipboard(seed_str)
             self.app.notify(f"Seed {seed_str} copiada!")
+
         elif event.button.id == "finish-game":
             self._finish_game()
 
@@ -404,44 +534,62 @@ class GameScreen(Screen[None]):
     def _face_direction(self, target: Direction) -> None:
         if not self._can_human_act():
             return
+
         actions = turn_actions(self._env.direction(), target)
+
         if not actions:
             return
+
         self._execute_actions(actions)
 
     def _move_in_direction(self, target: Direction) -> None:
         if not self._can_human_act():
             return
-        actions = turn_actions(self._env.direction(), target) + [Action.FORWARD]
+
+        actions = (
+            turn_actions(self._env.direction(), target)
+            + [Action.FORWARD]
+        )
+
         self._execute_actions(actions)
 
     def _execute_actions(self, actions: list[Action]) -> None:
         log = self.query_one("#event-log", RichLog)
+
         for action in actions:
             if self._env.is_over():
                 break
 
             percepts = self._env.step(action)
             pos = self._env.agent_position()
+
             self._visited.add(pos)
 
             if Percept.WUMPUS_MOVED in percepts:
-                # Fedores registrados anteriormente podem estar desatualizados.
                 for recorded in self._known_percepts.values():
                     recorded.discard(Percept.STENCH)
+
             if Percept.SCREAM in percepts:
                 for recorded in self._known_percepts.values():
                     recorded.discard(Percept.STENCH)
 
             self._known_percepts[pos] = {
-                p for p in percepts if p in (Percept.BREEZE, Percept.STENCH)
+                p
+                for p in percepts
+                if p in (Percept.BREEZE, Percept.STENCH)
             }
 
-            direction_label = DIRECTION_LABELS[self._env.direction()]
+            direction_label = DIRECTION_LABELS[
+                self._env.direction()
+            ]
+
             percept_summary = self._format_percepts(percepts)
+
             log.write(
-                f"[bold cyan]T{self._env.turns()}[/] · {ACTION_LABELS[action]} "
-                f"@ ({pos.x},{pos.y}) {direction_label} → {percept_summary}"
+                f"[bold cyan]T{self._env.turns()}[/] · "
+                f"{ACTION_LABELS[action]} "
+                f"@ ({pos.x},{pos.y}) {direction_label} "
+                f"→ {percept_summary}"
             )
 
             self._refresh_ui()
@@ -453,20 +601,32 @@ class GameScreen(Screen[None]):
     def _format_percepts(self, percepts: list[Percept]) -> str:
         if not percepts:
             return "[dim]Sem percepções[/]"
-        return ", ".join(PERCEPT_RICH[p] for p in percepts)
+
+        return ", ".join(
+            PERCEPT_RICH[percept]
+            for percept in percepts
+        )
 
     def _execution_label(self) -> str | None:
         if self._agent is None:
             return None
+
         if self._step_delay is None:
             return "Passo a passo (Espaço)"
+
         if self._auto_running:
             return f"Automático ({self._step_delay:.2f}s)"
+
         return f"Pausado ({self._step_delay:.2f}s)"
 
     def _refresh_ui(self) -> None:
         pit_prior = self._pit_prior()
-        grid = self.query_one("#world-grid", WorldGridWidget)
+
+        grid = self.query_one(
+            "#world-grid",
+            WorldGridWidget,
+        )
+
         grid.refresh_from_env(
             self._env,
             self._visited,
@@ -476,7 +636,12 @@ class GameScreen(Screen[None]):
             pit_risks=self._pit_risks,
             pit_prior=pit_prior,
         )
-        status = self.query_one("#status-panel", StatusPanel)
+
+        status = self.query_one(
+            "#status-panel",
+            StatusPanel,
+        )
+
         status.refresh_status(
             self._env,
             light_mode=self._light_mode,
@@ -488,8 +653,10 @@ class GameScreen(Screen[None]):
     def _finish_game(self) -> None:
         if self._finished:
             return
+
         self._stop_auto_timer()
         self._finished = True
+
         result = GameResult(
             session=self._session,
             outcome=self._env.outcome(),
@@ -499,4 +666,5 @@ class GameScreen(Screen[None]):
             arrows_used=1 - self._env.arrows_left(),
             has_gold=self._env.has_gold(),
         )
+
         self.app.show_result(result)  # type: ignore[attr-defined]

@@ -2,13 +2,15 @@
 
 import asyncio
 
-from textual.widgets import Button, Input, Select
+from textual.widgets import Button, Input, RichLog, Select
 
 from src.core.config import WorldConfig
+from src.core.environment import Outcome
 from src.core.models import Position
 from src.gui.app import WumpusApp
 from src.gui.screens.config_screen import ConfigurationScreen
 from src.gui.screens.game_screen import GameScreen
+from src.gui.screens.result_screen import ResultScreen
 from src.gui.state import ActuatorType, GameSessionConfig, PitMode
 from src.gui.widgets.world_grid import UNEXPLORED_PRIOR_COLOR, WorldGridWidget
 
@@ -120,5 +122,50 @@ def test_configuracao_mostra_campos_do_agente_probabilistico_so_quando_escolhido
             assert session.prob_engine == "enumeration"
             assert session.risk_threshold == 0.2
             assert app.screen.heatmap_enabled is True
+
+    asyncio.run(run())
+
+
+def test_percepcao_inicial_atualiza_heatmap_e_mantem_tela_ao_sair():
+    async def run():
+        app = WumpusApp()
+        async with app.run_test(size=(110, 36)) as pilot:
+            session = GameSessionConfig(
+                world=WorldConfig(size=4, seed=1792275158),
+                actuator=ActuatorType.AGENT_PROBABILISTIC,
+                step_delay=None,
+            )
+            app.start_game(session)
+            await pilot.pause()
+
+            assert isinstance(app.screen, GameScreen)
+            game = app.screen
+            grid = game.query_one("#world-grid", WorldGridWidget)
+
+            # Antes do primeiro passo, a brisa em (0, 0) já atualiza o risco de (1, 0) e (0, 1).
+            for adj in (Position(1, 0), Position(0, 1)):
+                cell = grid.cell_at(adj)
+                assert cell.state.pit_is_prior is False
+                assert cell.state.pit_probability is not None
+                assert cell.state.pit_probability > 0.5
+                assert cell.custom_background != UNEXPLORED_PRIOR_COLOR
+                assert "56%" in str(cell.content)
+
+            # Ao avançar 1 passo, o agente sai da caverna mas a GameScreen permanece visível.
+            await pilot.press("space")
+            await pilot.pause()
+
+            assert isinstance(app.screen, GameScreen)
+            assert game.env.is_over() is True
+            assert game.env.outcome() is Outcome.LEFT_WITHOUT_GOLD
+            finish_btn = game.query_one("#finish-game", Button)
+            assert str(finish_btn.label) == "Ver resultado"
+            log_text = "\n".join(line.text for line in game.query_one("#event-log", RichLog).lines)
+            assert "Nenhuma célula com risco" in log_text
+
+            # Só ao acionar "Ver resultado" navega para ResultScreen.
+            await pilot.click("#finish-game")
+            assert isinstance(app.screen, ResultScreen)
+            assert app.screen.result.outcome is Outcome.LEFT_WITHOUT_GOLD
 
     asyncio.run(run())

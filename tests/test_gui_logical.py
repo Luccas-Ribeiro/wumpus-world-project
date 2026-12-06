@@ -33,6 +33,7 @@ def test_configuracao_mostra_campos_do_agente_logico_so_quando_escolhido():
             app.screen.query_one("#seed-input", Input).value = "7"
             app.screen.query_one("#start-game", Button).press()
             await pilot.pause(0.25)
+            await pilot.pause()
 
             assert isinstance(app.screen, GameScreen)
             session = app.screen.session

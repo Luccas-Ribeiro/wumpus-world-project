@@ -115,6 +115,7 @@ def test_configuracao_mostra_campos_do_agente_probabilistico_so_quando_escolhido
             # (o painel rola), então aciona o botão direto em vez de clicar na tela.
             app.screen.query_one("#start-game", Button).press()
             await pilot.pause(0.25)
+            await pilot.pause()
 
             assert isinstance(app.screen, GameScreen)
             session = app.screen.session

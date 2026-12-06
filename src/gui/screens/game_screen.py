@@ -508,6 +508,11 @@ class GameScreen(Screen[None]):
 
         self._execute_actions([action])
 
+        if isinstance(self._agent, ProbabilisticAgent) and not self._env.is_over():
+            self._agent.observe(self._env.percepts())
+            self._update_heatmap()
+            self._refresh_ui()
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "copy-seed":
             seed_str = str(self._session.world.seed)

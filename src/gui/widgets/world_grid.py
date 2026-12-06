@@ -90,14 +90,14 @@ def _render_cell_text(state: CellViewState) -> Text:
     if state.has_stench:
         indicators.append(("!", "yellow"))
 
-    if indicators:
+    if not state.visited and state.pit_probability is not None:
+        style = "dim" if state.pit_is_prior else "bold white"
+        bottom.append(_format_pit_probability(state.pit_probability), style=style)
+    elif indicators:
         for idx, (symbol, style) in enumerate(indicators):
             if idx > 0:
                 bottom.append(" ")
             bottom.append(symbol, style=style)
-    elif not state.visited and state.pit_probability is not None:
-        style = "dim" if state.pit_is_prior else "bold white"
-        bottom.append(_format_pit_probability(state.pit_probability), style=style)
 
     return Text.assemble(top, "\n", bottom)
 
@@ -266,10 +266,15 @@ class WorldGridWidget(Widget):
                 has_stench = False
 
             pit_prob = pit_risks.get(pos) if pit_risks is not None else None
+            is_frontier = not is_visited and any(
+                Position(pos.x + dx, pos.y + dy) in visited
+                for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))
+            )
             pit_is_prior = (
                 pit_prob is not None
                 and pit_prior is not None
                 and not is_visited
+                and not is_frontier
                 and abs(pit_prob - pit_prior) < 1e-9
             )
             cell_bg = (

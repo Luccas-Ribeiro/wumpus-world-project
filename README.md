@@ -56,7 +56,7 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 **Decisões de projeto:**
 
 * `KnowledgeBase` é uma **classe abstrata** que define o contrato `tell()` / `ask()` / `reset()` e centraliza a memória compartilhada de percepções. Ela tem duas implementações concretas: `LogicalKB` e `ProbabilisticKB`.
-* O motor de inferência é **injetado** na KB (padrão *Strategy*). Assim a interface troca o motor sem mexer no agente.
+* O motor de inferência é **injetado** na KB. Assim a interface troca o motor sem mexer no agente.
 * O agente **nunca acessa o ambiente diretamente**. Ele só recebe percepções, então o modo "mundo claro" é só uma opção de visualização da GUI.
 * A GUI não contém regras do jogo. Ela apenas lê o estado do ambiente e do agente.
 * Como o **Wumpus se move**, o conhecimento sobre ele fica separado do conhecimento sobre os poços: as crenças sobre a posição do Wumpus são **revisadas a cada vez que ele se move** (descarte seletivo das evidências de fedor e ausência de Wumpus, reconstruindo a partir da percepção atual), enquanto os poços continuam estáticos. Isso vale tanto para a `LogicalKB` quanto para a `ProbabilisticKB`.
@@ -90,7 +90,7 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | 😱 Grito | O Wumpus foi morto pela flecha |
 | 🐾 Movimento | O Wumpus se moveu neste turno (sem revelar a nova posição) |
 
-* **Ações:** andar para frente, girar à esquerda, girar à direita, pegar o ouro, atirar a flecha **(uma única, obrigatória no escopo)** e sair da caverna.
+* **Ações:** andar para frente, girar à esquerda, girar à direita, pegar o ouro, atirar a flecha **(uma única)** e sair da caverna.
 * **Pontuação (padrão AIMA):** +1000 por sair com o ouro, −1000 por morrer, −1 por ação e −10 por usar a flecha.
 
 ### Reprodutibilidade
@@ -141,15 +141,15 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
 
 ```
 .
-├── main.py                        # Ponto de entrada (abre a interface)
+├── main.py                        # Ponto de entrada
 ├── requirements.txt
 ├── README.md
 ├── src/
 │   ├── core/                      # O mundo e suas regras
 │   │   ├── models.py              # Percept, Action, Direction, Position
-│   │   ├── config.py              # WorldConfig (tamanho, poços, seed...)
+│   │   ├── config.py              # WorldConfig 
 │   │   ├── generator.py           # Geração do layout (poços, Wumpus, ouro) a partir da seed
-│   │   ├── percepts.py            # Cálculo das percepções locais (função pura)
+│   │   ├── percepts.py            # Cálculo das percepções locais 
 │   │   ├── environment.py         # Estado do jogo: ações, movimento, flecha e pontuação
 │   │   └── records.py             # Registro e recarga de partidas (JSON)
 │   ├── kb/                        # Bases de conhecimento
@@ -175,42 +175,41 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
 │   │   ├── random_agent.py        # Baseline para comparação
 │   │   ├── logical_agent.py
 │   │   └── probabilistic_agent.py
-│   ├── simulation/                # Benchmark: execução em lote (sem interface)
-│   │   ├── benchmark_config.py    # BenchmarkConfig (contrato entre GUI e simulation)
-│   │   ├── agents.py              # Agentes que o benchmark sabe criar (registrar os novos aqui)
+│   ├── simulation/                # Benchmark: execução em lote 
+│   │   ├── benchmark_config.py    # BenchmarkConfig 
+│   │   ├── agents.py              # Agentes que o benchmark sabe criar 
 │   │   ├── seeds.py               # Geração da lista de seeds compartilhada
 │   │   ├── runner.py              # Executa episódios e reporta progresso
 │   │   ├── metrics.py             # Métricas por episódio
-│   │   ├── stats.py               # Agregação (médias, desvios, taxas)
+│   │   ├── stats.py               # Agregação 
 │   │   └── storage.py             # Salva config, resultados e resumo em data/
 │   └── gui/                       # Interface Textual
 │       ├── app.py
 │       ├── state.py               # Contratos de estado entre telas e agentes
 │       ├── view.py                # Montagem da visão da grade para renderização
 │       ├── screens/
-│       │   ├── home_screen.py             # Tela inicial (Iniciar / Benchmarks)
+│       │   ├── home_screen.py             # Tela inicial 
 │       │   ├── config_screen.py           # Configuração da partida
-│       │   ├── game_screen.py             # Partida (humano ou agente)
+│       │   ├── game_screen.py             # Partida 
 │       │   ├── result_screen.py           # Resultado da partida
-│       │   ├── benchmark_menu_screen.py   # Menu de benchmarks (Geral, 1v1 e histórico)
-│       │   ├── benchmark_screen.py        # Configuração e execução (Geral e Embate 1v1)
-│       │   └── benchmark_results.py       # Tabelas e gráficos comparativos (VerticalScroll)
+│       │   ├── benchmark_menu_screen.py   # Menu de benchmarks 
+│       │   ├── benchmark_screen.py        # Configuração e execução 
+│       │   └── benchmark_results.py       # Tabelas e gráficos comparativos 
 │       └── widgets/
 │           ├── world_grid.py              # Grade N×N com suporte a heatmap dinâmico
 │           ├── status_panel.py            # Painel lateral de status, percepções e legenda
 │           └── benchmark_charts.py        # Gráficos em Textual/Rich para o benchmark
 ├── tests/                         # Testes obrigatórios (pytest)
 │   ├── test_world.py              # Mesma seed gera o mesmo mundo
-│   ├── test_inference.py          # Motores lógicos (Fase 4)
-│   ├── test_inference_probabilistic.py  # Exemplo do AIMA e consistência entre motores (Fase 6)
+│   ├── test_inference.py          # Motores lógicos 
+│   ├── test_inference_probabilistic.py  # Exemplo do AIMA e consistência entre motores 
 │   ├── test_probabilistic_agent.py
-│   ├── test_simulation.py         # Runner, métricas, agregação, 1v1 e persistência (Fase 7.A)
+│   ├── test_simulation.py         # Runner, métricas, agregação, 1v1 e persistência 
 │   ├── test_gui_probabilistic.py  # Heatmap e seletor de motor na GUI
-│   └── test_gui_benchmark.py      # Telas, modos e histórico de benchmark na GUI (Fase 7.B)
-├── data/                          # Resultados exportados e histórico de seeds
-│   └── benchmarks/                # Um diretório por benchmark: config + resultados
-├── assets/                        # Prints, GIFs e gráficos
-└── docs/                          # Relatório e material de apoio
+│   └── test_gui_benchmark.py      # Telas, modos e histórico de benchmark na GUI 
+└── data/                          # Resultados exportados e histórico de seeds
+    └── benchmarks/                # Um diretório por benchmark: config + resultados
+
 ```
 
 ---
@@ -265,11 +264,7 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   - [x] **3.4** `tell()` + `LogicalKB`: registra as percepções a cada passo e as traduz em sentenças `sympy` (separando poços estáticos e Wumpus revisável).
   - [x] **3.5** `ProbabilisticKB`: variáveis de poço com prior `p`, evidências observadas (brisas, fedores, células visitadas) e construção da rede.
   - [ ] **3.6** *(opcional)* Testes com o cenário clássico do AIMA (mundo 4×4). O mesmo exemplo já é coberto pelo teste obrigatório da tarefa 6.5.
-  - [x] **3.7** **Conhecimento revisável sobre o Wumpus:** como ele se move, separar as cláusulas sobre poços (estáticas, nunca removidas) das cláusulas sobre o Wumpus (reconstruídas a cada vez que o ambiente avisa que ele se moveu). Documentar a estratégia escolhida (ex.: descartar e reconstruir os axiomas do Wumpus vs. indexar no tempo com `W_x_y_t`).
-
-  As bases recebem o motor e as dimensões no construtor. Em cada turno ativo, chame `tell(posição, percepções)` e consulte outra célula com `ask(posição)`. O motor lógico responde se a célula é comprovadamente segura. O motor probabilístico calcula o risco de poço usando priors independentes e uma rede em que a brisa depende dos poços adjacentes.
-
-  Em um turno com `WUMPUS_MOVED`, as bases preservam as evidências de poços e descartam o fedor e as posições antes consideradas livres de Wumpus. Em seguida, registram as percepções da posição atual. As regras de adjacência e de exatamente um Wumpus vivo continuam valendo. Ao ouvir `SCREAM`, a base lógica passa a considerar todas as células livres de Wumpus até o próximo episódio.
+  - [x] **3.7** **Conhecimento revisável sobre o Wumpus:** como ele se move, separar as cláusulas sobre poços (estáticas, nunca removidas) das cláusulas sobre o Wumpus (reconstruídas a cada vez que o ambiente avisa que ele se moveu).
 
   ✅ **Pronto quando:** as duas KBs aceitam percepções, entregam a consulta a um motor "dummy", e a `LogicalKB` não mantém crenças obsoletas sobre o Wumpus após ele se mover.
   
@@ -289,28 +284,6 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   
   ✅ **Pronto quando:** os três motores respondem a um conjunto fixo de consultas de benchmark.
 
-  **Como usar** (`src/inference/logical/`):
-
-  ```python
-  from src.inference.logical import create_logical_engine
-  from src.kb.logical_kb import LogicalKB
-
-  engine = create_logical_engine("dpll")   # ou "resolution" / "forward_chaining"
-  kb = LogicalKB(engine, width=4)
-  kb.tell(position, percepts)
-  kb.ask(cell)     # True se a célula com certeza não tem poço nem Wumpus
-  engine.stats     # nº de consultas, inferências, tempo e quantas vezes bateu no limite
-  ```
-
-  **Observações:**
-
-  * A conversão pra CNF (`cnf.py`) foi feita na mão, sem o `sympy.to_cnf`. Cada sentença é convertida uma vez só e fica em cache.
-  * Quando a consulta é um E (como `¬P ∧ ¬W`), cada parte é provada separado. Fica bem mais leve, principalmente na Resolução.
-  * O DPLL só olha as cláusulas que têm a ver com a consulta. Assim, perguntar sobre poço não carrega as ~25 mil cláusulas do Wumpus no 15x15.
-  * A Resolução explode fácil, então ela propaga os fatos da KB antes, usa conjunto de suporte e começa pelas cláusulas menores. Se passar de 20 mil cláusulas novas ou de 2 s, ela desiste e responde "não provado" (`stats.limit_hits`).
-  * O Encadeamento para frente é incompleto, porque não raciocina por casos. Ex. (tem teste): fedor em (1,1) e em (0,2), e como só existe um Wumpus ele tem que estar em (1,2). DPLL e Resolução provam que (2,1) é segura, o Encadeamento não consegue.
-  * Tempo médio por consulta nos nossos testes: ~1 ms no 4x4, ~10 ms no 8x8 e ~150 ms no 15x15 (nos três motores). No 15x15 a maior parte é a KB montando as sentenças de novo a cada consulta.
-  
   ---
   
   ### Fase 5 — Agente lógico (`agents`)
@@ -353,7 +326,6 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   
   **Objetivo:** comparar os agentes de forma justa, com a mesma configuração e as mesmas seeds para todos.
   
-  > **Ordem:** o **7.A** pode começar logo após a Fase 2, usando o agente aleatório. Assim o pipeline fica testado antes de existirem os agentes inteligentes. O **7.B** depende da Fase 2 (GUI base). O **7.C** depende das Fases 5 e 6.
   
   #### 7.A — Runner sem interface (`simulation/`)
   
@@ -366,35 +338,6 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   - [x] **7.A.7** *(opcional)* Testes: a mesma config produz os mesmos resultados, e o limite de tempo encerra o episódio sem travar o benchmark.
   
   ✅ **Pronto quando:** um script roda N episódios com o agente aleatório e grava config + resultados, e rodar a mesma config de novo produz exatamente os mesmos números.
-
-  **Como usar:**
-
-  ```bash
-  python -m scripts.run_benchmark --size 4 --episodes 100
-  python -m scripts.run_benchmark --size 6 --episodes 100 --agent "Agente Aleatório" --pit-ratio 0.25
-  ```
-
-  Pelo código (é o que a tela da 7.B vai usar):
-
-  ```python
-  from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
-  from src.simulation.runner import run_benchmark
-  from src.simulation.stats import summarize
-  from src.simulation.storage import save_benchmark
-
-  config = BenchmarkConfig(size=4, episodes=100, agents=(AgentSpec("Agente Aleatório"),))
-  results = run_benchmark(config, on_progress=lambda feitos, total: ...)
-  summarize(results)              # um resumo por agente
-  save_benchmark(config, results) # data/benchmarks/<data_hora>/
-  ```
-
-  **Pra quem está fazendo as fases 5 e 6:** pra o agente de vocês entrar no benchmark, é só registrar em `src/simulation/agents.py` uma função `(spec, seed) -> Agent`. O `spec.engine` traz o nome do motor e `spec.option("fallback")`/`spec.option("limiar")` os parâmetros. Se o agente tiver um atributo `engine` com `stats` (os motores da fase 4 já têm), o número de inferências por episódio entra sozinho nas métricas.
-
-  **Observações:**
-
-  * O limite de tempo é checado depois de cada decisão (não dá pra interromper uma chamada no meio em Python). Se uma decisão passar do limite, o episódio acaba como `timeout`.
-  * Episódios que chegam no `max_steps` (500 por padrão) acabam como `step_limit`. O agente aleatório quase nunca chega lá, porque morre antes.
-  * O agente aleatório ganha ~2% no 4x4 e no 6x6, o que serve de piso pra comparar.
   
   #### 7.B — Tela de benchmark na GUI (`gui/screens/`)
   
@@ -405,21 +348,5 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   - [x] **7.B.5** Histórico: listar os benchmarks salvos em `data/benchmarks/` para reabrir e comparar.
   
   ✅ **Pronto quando:** pela GUI dá para configurar, rodar e comparar agentes com as mesmas seeds, e reabrir um benchmark salvo.
-  
-  #### 7.C — Experimentos do relatório
-  
-  - [ ] **7.C.1** Rodar as configurações do relatório com as mesmas seeds para todos os agentes (mínimo sugerido: 100 por configuração).
-  - [ ] **7.C.2** Exportar tabelas e gráficos finais para `assets/`.
-  
-  ✅ **Pronto quando:** qualquer integrante reproduz as tabelas do relatório a partir de `data/benchmarks/`.
-  
+
   ---
-
-## Resultados e Demonstração
-
-[Adicione prints da aplicação em execução ou gráficos com os resultados do modelo/agente. Se for uma aplicação Web, coloque um print da interface.]
-
-## Referências
-
-  * [Link para o Dataset original]
-  * [Artigo, Documentação ou Tutorial utilizado como base]

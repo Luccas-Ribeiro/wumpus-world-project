@@ -45,6 +45,8 @@ class LogicalAgent(Agent):
         self.direction = Direction.NORTH
 
         self.visited: set[Position] = set()
+        self._known_no_pit: set[Position] = set()
+        self._breeze_cells: set[Position] = set()
         self.has_gold = False
         self.has_arrow = True
         self.wumpus_alive = True
@@ -70,6 +72,8 @@ class LogicalAgent(Agent):
         self.direction = Direction.NORTH
 
         self.visited = {START}
+        self._known_no_pit = {START}
+        self._breeze_cells = set()
         self.has_gold = False
         self.has_arrow = True
         self.wumpus_alive = True
@@ -88,6 +92,11 @@ class LogicalAgent(Agent):
 
         self.kb.tell(self.position, percepts)
         self.visited.add(self.position)
+        self._known_no_pit.add(self.position)
+        if Percept.BREEZE in percepts:
+            self._breeze_cells.add(self.position)
+        else:
+            self._known_no_pit.update(neighbors(self.position, self.size))
 
         if Percept.SCREAM in percepts:
             self.wumpus_alive = False
@@ -99,7 +108,7 @@ class LogicalAgent(Agent):
         if self.has_gold:
             return self._return_home()
 
-        if self.has_arrow and self.wumpus_alive:
+        if self.has_arrow and self.wumpus_alive and self.kb.can_prove_wumpus():
             shot_action = self._try_shoot()
 
             if shot_action is not None:
@@ -136,6 +145,7 @@ class LogicalAgent(Agent):
             ):
                 self.position = destination
                 self.visited.add(destination)
+                self._known_no_pit.add(destination)
 
         elif action == Action.GRAB:
             self.has_gold = True
@@ -159,7 +169,11 @@ class LogicalAgent(Agent):
         if not self.wumpus_alive and position in self.visited:
             return True
 
-        return self.kb.ask(position)
+        if self.kb.ask(position):
+            self._known_no_pit.add(position)
+            return True
+
+        return False
 
     def _is_known_danger(self, position: Position) -> bool:
         """Verifica se existe prova lógica de algum perigo na posição."""
@@ -294,6 +308,31 @@ class LogicalAgent(Agent):
                     )
                     return self._execute(path[0])
 
+        # Com Wumpus móvel (ex.: k=1), células já provadas sem poço podem ter
+        # saído de `safe` por estarem a distância > 1. Antes de arriscar ou desistir,
+        # avança passo a passo por `safe` na direção delas para revalidá-las.
+        unexplored_no_pit = self._known_no_pit - self.visited
+        if unexplored_no_pit:
+            distances = self._distances_to(
+                unexplored_no_pit,
+                self.visited | self._known_no_pit | safe,
+            )
+            current_dist = distances.get(self.position)
+            if current_dist is not None:
+                closer_safe = {
+                    pos
+                    for pos in safe
+                    if distances.get(pos, current_dist) < current_dist
+                }
+                if closer_safe:
+                    step_result = self._search(targets=closer_safe, allowed=safe)
+                    if step_result is not None and step_result[1]:
+                        self.explanation = (
+                            "Avançando por célula segura em direção a área "
+                            "já provada livre de poço."
+                        )
+                        return self._execute(step_result[1][0])
+
         if self.fallback == "risky":
             risky_action = self._risky_exploration(safe)
 
@@ -315,15 +354,34 @@ class LogicalAgent(Agent):
 
         O caminho até ela utiliza somente posições seguras. A célula
         desconhecida pode ser atravessada apenas no último movimento.
+        Prioriza células já provadas livres de poço e, em seguida, células
+        adjacentes ao menor número de brisas observadas.
         """
         frontier = self._frontier(safe)
 
         if not frontier:
             return None
 
+        preferred = frontier & self._known_no_pit
+        if not preferred:
+            breeze_counts = {
+                cell: sum(
+                    1
+                    for adjacent in neighbors(cell, self.size)
+                    if adjacent in self._breeze_cells
+                )
+                for cell in frontier
+            }
+            min_breezes = min(breeze_counts.values())
+            preferred = {
+                cell
+                for cell, count in breeze_counts.items()
+                if count == min_breezes
+            }
+
         result = self._search(
-            targets=frontier,
-            allowed=safe | frontier,
+            targets=preferred,
+            allowed=safe | preferred,
             expandable=safe,
         )
 
@@ -347,6 +405,26 @@ class LogicalAgent(Agent):
         safe = self._safe_positions()
         return self._go_home(safe)
 
+    def _distances_to(
+        self,
+        targets: set[Position],
+        passable: set[Position],
+    ) -> dict[Position, int]:
+        """Calcula a distância em passos até `targets` passando apenas por `passable`."""
+        roots = [pos for pos in targets if pos in passable]
+        if not roots:
+            return {}
+        distances: dict[Position, int] = {pos: 0 for pos in roots}
+        queue: deque[Position] = deque(roots)
+        while queue:
+            current = queue.popleft()
+            next_dist = distances[current] + 1
+            for adjacent in neighbors(current, self.size):
+                if adjacent in passable and adjacent not in distances:
+                    distances[adjacent] = next_dist
+                    queue.append(adjacent)
+        return distances
+
     def _go_home(self, safe: set[Position]) -> Action:
         """Procura um caminho seguro até a posição inicial."""
 
@@ -363,6 +441,26 @@ class LogicalAgent(Agent):
                 "Retornando à saída pela rota conhecida como segura."
             )
             return self._execute(result[1][0])
+
+        # Com Wumpus móvel (ex.: k=1), START pode estar fora de `safe` por estar a
+        # distância > 1. Nesse caso, avança passo a passo por células em `safe` que
+        # reduzem estritamente a distância até START pelo grafo de células visitadas.
+        distances = self._distances_to({START}, self.visited | safe)
+        current_dist = distances.get(self.position)
+        if current_dist is not None:
+            closer_safe = {
+                pos
+                for pos in safe
+                if distances.get(pos, current_dist) < current_dist
+            }
+            if closer_safe:
+                step_result = self._search(targets=closer_safe, allowed=safe)
+                if step_result is not None and step_result[1]:
+                    self.explanation = (
+                        "Avançando por célula comprovadamente segura "
+                        "em direção à saída."
+                    )
+                    return self._execute(step_result[1][0])
 
         self.explanation = (
             "Não foi encontrado um caminho comprovadamente seguro "

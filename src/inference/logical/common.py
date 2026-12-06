@@ -6,6 +6,7 @@ rápido do que comparar tuplas) e medir tempo/inferências de cada consulta.
 """
 
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -44,6 +45,24 @@ def encoded_cnf(sentence: Boolean) -> tuple[IntClause, ...]:
     return tuple(encode(clause) for clause in to_cnf(sentence))
 
 
+@dataclass(frozen=True, slots=True)
+class CompiledKB:
+    """Cláusulas únicas e índice símbolo → cláusulas compilados por versão da KB."""
+
+    clauses: list[IntClause]
+    by_symbol: dict[int, tuple[int, ...]]
+
+
+def compile_clauses(clauses: list[IntClause]) -> CompiledKB:
+    """Indexa as cláusulas por símbolo para particionamento rápido."""
+    by_symbol_lists: dict[int, list[int]] = defaultdict(list)
+    for index, clause in enumerate(clauses):
+        for literal in clause:
+            by_symbol_lists[abs(literal)].append(index)
+    by_symbol = {symbol: tuple(indices) for symbol, indices in by_symbol_lists.items()}
+    return CompiledKB(clauses=clauses, by_symbol=by_symbol)
+
+
 def kb_clauses(kb: Any) -> list[IntClause]:
     """Cláusulas da KB sem repetição."""
     clauses: dict[IntClause, None] = {}
@@ -77,6 +96,21 @@ class CNFEngine(LogicalEngine):
     def __init__(self) -> None:
         self.stats = InferenceStats()
         self._counter = 0
+        self._kb_cache_key: tuple[int, int] | None = None
+        self._compiled_kb: CompiledKB | None = None
+        self._current_compiled: CompiledKB | None = None
+
+    def _get_compiled_kb(self, kb: Any) -> CompiledKB:
+        version = getattr(kb, "version", None)
+        if isinstance(version, int):
+            key = (id(kb), version)
+            if key == self._kb_cache_key and self._compiled_kb is not None:
+                return self._compiled_kb
+            compiled = compile_clauses(kb_clauses(kb))
+            self._kb_cache_key = key
+            self._compiled_kb = compiled
+            return compiled
+        return compile_clauses(kb_clauses(kb))
 
     def count(self, amount: int = 1) -> None:
         """Soma passos de inferência na consulta atual."""
@@ -86,8 +120,11 @@ class CNFEngine(LogicalEngine):
         self._counter = 0
         start = time.perf_counter()
         try:
-            return self._entails(kb_clauses(kb), query)
+            compiled = self._get_compiled_kb(kb)
+            self._current_compiled = compiled
+            return self._entails(compiled.clauses, query)
         finally:
+            self._current_compiled = None
             elapsed = time.perf_counter() - start
             self.stats.queries += 1
             self.stats.inferences += self._counter

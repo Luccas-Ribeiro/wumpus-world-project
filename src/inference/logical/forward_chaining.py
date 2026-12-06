@@ -53,9 +53,31 @@ class ForwardChainingEngine(CNFEngine):
     name = "Encadeamento para frente"
     complete = False
 
+    def __init__(self) -> None:
+        super().__init__()
+        self._inferred_cache_key: tuple[int, int] | None = None
+        self._inferred_cache: frozenset[int] | None = None
+
     def _entails(self, clauses: list[IntClause], query: Boolean) -> bool:
         goals = encoded_cnf(query)
-        inferred = self.forward_chain(clauses)
+        use_cache = (
+            self._current_compiled is not None
+            and self._current_compiled.clauses is clauses
+            and self._kb_cache_key is not None
+        )
+        if use_cache:
+            if (
+                self._kb_cache_key == self._inferred_cache_key
+                and self._inferred_cache is not None
+            ):
+                inferred = self._inferred_cache
+                self.count(max(1, len(goals)))
+            else:
+                inferred = frozenset(self.forward_chain(clauses))
+                self._inferred_cache_key = self._kb_cache_key
+                self._inferred_cache = inferred
+        else:
+            inferred = self.forward_chain(clauses)
         return all(any(literal in inferred for literal in goal) for goal in goals)
 
     def forward_chain(self, clauses: list[IntClause]) -> set[int]:

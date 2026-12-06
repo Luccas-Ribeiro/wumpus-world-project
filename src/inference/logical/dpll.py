@@ -8,6 +8,7 @@ numa pilha (trail), e voltar atrás é só desempilhar até a última decisão.
 """
 
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 
 from src.inference.logical.common import CNFEngine, IntClause
 
@@ -20,13 +21,19 @@ class DPLLEngine(CNFEngine):
     def __init__(self) -> None:
         super().__init__()
         self._component_sat_cache: dict[frozenset[IntClause], bool] = {}
-        self._kb_sat_cache: dict[tuple[IntClause, ...], bool] = {}
+        self._kb_sat_cache: dict[tuple[IntClause, ...] | tuple[int, int], bool] = {}
 
     def refute(self, clauses: list[IntClause], negated_query: list[IntClause]) -> bool:
         if any(not clause for clause in clauses):
             return True
 
-        relevant, remaining = partition_clauses(clauses, negated_query)
+        use_compiled = (
+            self._current_compiled is not None
+            and self._current_compiled.clauses is clauses
+        )
+        by_symbol = self._current_compiled.by_symbol if use_compiled else None
+
+        relevant, remaining = partition_clauses(clauses, negated_query, by_symbol=by_symbol)
         if negated_query and not self.satisfiable(relevant + negated_query):
             return True
 
@@ -34,7 +41,11 @@ class DPLLEngine(CNFEngine):
         # como em query=False), só há refutação se algum outro componente da KB
         # for insatisfazível. O cache evita retestar as ~25k cláusulas do Wumpus
         # quando a KB não mudou entre consultas.
-        kb_key = tuple(clauses)
+        kb_key: tuple[IntClause, ...] | tuple[int, int] = (
+            self._kb_cache_key
+            if use_compiled and self._kb_cache_key is not None
+            else tuple(clauses)
+        )
         kb_sat = self._kb_sat_cache.get(kb_key)
         if kb_sat is not None:
             return not kb_sat
@@ -67,16 +78,20 @@ class DPLLEngine(CNFEngine):
 
 
 def partition_clauses(
-    clauses: list[IntClause], negated_query: list[IntClause]
+    clauses: list[IntClause],
+    negated_query: list[IntClause],
+    by_symbol: Mapping[int, Sequence[int]] | None = None,
 ) -> tuple[list[IntClause], list[IntClause]]:
     """Separa as cláusulas ligadas aos símbolos da consulta das demais."""
     if not negated_query:
         return [], list(clauses)
 
-    by_symbol: dict[int, list[int]] = defaultdict(list)
-    for index, clause in enumerate(clauses):
-        for literal in clause:
-            by_symbol[abs(literal)].append(index)
+    if by_symbol is None:
+        built: dict[int, list[int]] = defaultdict(list)
+        for index, clause in enumerate(clauses):
+            for literal in clause:
+                built[abs(literal)].append(index)
+        by_symbol = built
 
     pending = list({abs(literal) for clause in negated_query for literal in clause})
     reached = set(pending)
@@ -91,8 +106,13 @@ def partition_clauses(
                     reached.add(abs(literal))
                     pending.append(abs(literal))
 
-    relevant = [clauses[index] for index in range(len(clauses)) if index in kept]
-    remaining = [clauses[index] for index in range(len(clauses)) if index not in kept]
+    relevant: list[IntClause] = []
+    remaining: list[IntClause] = []
+    for index, clause in enumerate(clauses):
+        if index in kept:
+            relevant.append(clause)
+        else:
+            remaining.append(clause)
     return relevant, remaining
 
 
@@ -188,28 +208,46 @@ class _Solver:
                 self.count()
         return True
 
-    def scan(self) -> tuple[list[int], tuple[int, ...] | None]:
-        """Acha os símbolos puros e a menor cláusula que ainda não foi satisfeita."""
+    def scan(self) -> tuple[list[int], tuple[int, ...] | None, bool, tuple[int, ...] | None]:
+        """Acha símbolos puros, a menor cláusula aberta e a menor cláusula só positiva."""
         polarity: dict[int, int] = {}
         shortest: tuple[int, ...] | None = None
         shortest_size = 0
-        for clause in self.clauses:
+        shortest_all_negative = False
+        shortest_positive: tuple[int, ...] | None = None
+        shortest_positive_size = 0
+
+        for clause in self.active_clauses:
             open_literals = []
+            all_positive = True
+            all_negative = True
             for literal in clause:
                 current = self.value(literal)
                 if current:
                     break
                 if current is None:
                     open_literals.append(literal)
+                    if literal > 0:
+                        all_negative = False
+                    else:
+                        all_positive = False
             else:
                 for literal in open_literals:
                     seen = polarity.get(abs(literal))
                     polarity[abs(literal)] = literal if seen in (None, literal) else 0
-                if shortest is None or len(open_literals) < shortest_size:
+                size = len(open_literals)
+                if shortest is None or size < shortest_size:
                     shortest = tuple(open_literals)
-                    shortest_size = len(open_literals)
+                    shortest_size = size
+                    shortest_all_negative = all_negative
+                if all_positive and (
+                    shortest_positive is None or size < shortest_positive_size
+                ):
+                    shortest_positive = tuple(open_literals)
+                    shortest_positive_size = size
+
         pure = [literal for literal in polarity.values() if literal != 0]
-        return pure, shortest
+        return pure, shortest, shortest_all_negative, shortest_positive
 
     def solve(self) -> bool:
         if any(not clause for clause in self.clauses):
@@ -224,9 +262,16 @@ class _Solver:
         if not self.propagate(0):
             return False
 
+        # Cláusulas já satisfeitas no nível 0 nunca voltam a abrir no backtracking.
+        self.active_clauses = [
+            clause
+            for clause in self.clauses
+            if not any(self.value(literal) for literal in clause)
+        ]
+
         decisions: list[tuple[int, int, bool]] = []  # (posição no trail, literal, já testou o outro valor?)
         while True:
-            pure, shortest = self.scan()
+            pure, shortest, shortest_all_negative, shortest_positive = self.scan()
             if shortest is None:
                 return True  # tudo satisfeito, achou modelo
             if pure:
@@ -237,7 +282,13 @@ class _Solver:
                 continue
 
             mark = len(self.trail)
-            literal = shortest[0]
+            # Se a menor cláusula é só negativa (ex.: ¬W_i ∨ ¬W_j) e há uma cláusula
+            # at-least-one aberta (ex.: W_0_0 ∨ ...), testar um literal positivo propaga
+            # todas as negações pares em 1 decisão em vez de N² decisões.
+            if shortest_all_negative and shortest_positive is not None:
+                literal = shortest_positive[0]
+            else:
+                literal = shortest[0]
             decisions.append((mark, literal, False))
             self.assign(literal)
             self.count()

@@ -248,3 +248,39 @@ def test_resolucao_respeita_limite_de_tempo_mesmo_sem_gerar_clausulas_novas():
     engine = ResolutionEngine(max_clauses=100_000, max_seconds=0.0)
     assert not engine.entails(kb, Not(A))
     assert engine.stats.limit_hits == 1
+
+
+@pytest.mark.parametrize("engine_class", ALL_ENGINES)
+def test_cache_invalida_apos_tell_e_reset(engine_class):
+    engine = engine_class()
+    kb = LogicalKB(engine, width=4)
+    v0 = kb.version
+    assert not kb.ask(Position(1, 0))
+
+    kb.tell(START, [])
+    assert kb.version > v0
+    assert kb.ask(Position(1, 0))
+
+    v1 = kb.version
+    kb.reset()
+    assert kb.version > v1
+    assert not kb.ask(Position(1, 0))
+
+
+def test_can_prove_wumpus_sem_e_com_fedor_e_por_eliminacao():
+    kb = LogicalKB(DPLLEngine(), width=2)
+    kb.tell(START, [])
+    # Em grade 2x2 sem fedor em (0, 0), sobra apenas (1, 1) como candidata:
+    # mesmo sem fedor ativo, o Wumpus pode ser provado por eliminação!
+    assert kb.can_prove_wumpus() is True
+    assert kb.ask_wumpus(Position(1, 1)) is True
+
+    kb4 = LogicalKB(DPLLEngine(), width=4)
+    kb4.tell(START, [])
+    assert kb4.can_prove_wumpus() is False
+
+    kb4.tell(Position(1, 0), [Percept.STENCH])
+    assert kb4.can_prove_wumpus() is True
+
+    kb4.tell(Position(1, 0), [Percept.SCREAM])
+    assert kb4.can_prove_wumpus() is False

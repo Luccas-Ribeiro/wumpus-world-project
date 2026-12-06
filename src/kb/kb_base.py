@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 
 from src.core.generator import START
-from src.core.models import Percept, Position
+from src.core.models import Percept, Position, neighbors
 
 
 class KnowledgeBase[R, Engine = object](ABC):
@@ -19,7 +19,13 @@ class KnowledgeBase[R, Engine = object](ABC):
         self._positions = tuple(
             Position(x, y) for y in range(self.height) for x in range(self.width)
         )
+        self._version = 0
         self._reset_evidence()
+
+    @property
+    def version(self) -> int:
+        """Versão monotônica incrementada a cada `tell()` ou `reset()`."""
+        return self._version
 
     def _reset_evidence(self) -> None:
         self._visited = {START}
@@ -27,6 +33,33 @@ class KnowledgeBase[R, Engine = object](ABC):
         self._stenches: dict[Position, bool] = {}
         self._wumpus_safe = {START}
         self._wumpus_alive = True
+        self._version += 1
+
+    def can_prove_wumpus(self) -> bool:
+        """Indica se há evidência capaz de provar a posição exata do Wumpus.
+
+        Retorna False quando o Wumpus está morto ou quando não há fedor ativo e
+        restam ao menos duas células não descartadas por observação direta
+        (caso em que existem >= 2 modelos distintos e `KB ⊭ W_x_y` para toda célula).
+        """
+        if not self._wumpus_alive:
+            return False
+        if any(self._stenches.values()):
+            return True
+
+        no_stench_neighbors: set[Position] = set()
+        for pos, present in self._stenches.items():
+            if not present:
+                no_stench_neighbors.update(neighbors(pos, self.width, self.height))
+
+        candidates = 0
+        for pos in self._positions:
+            if pos in self._wumpus_safe or pos in no_stench_neighbors:
+                continue
+            candidates += 1
+            if candidates >= 2:
+                return False
+        return True
 
     def _validate_position(self, position: Position) -> None:
         if not (0 <= position.x < self.width and 0 <= position.y < self.height):
@@ -47,6 +80,7 @@ class KnowledgeBase[R, Engine = object](ABC):
         if self._wumpus_alive:
             self._stenches[position] = Percept.STENCH in percepts
             self._wumpus_safe.add(position)
+        self._version += 1
 
     @abstractmethod
     def ask(self, position: Position) -> R:

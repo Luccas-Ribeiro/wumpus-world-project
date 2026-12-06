@@ -265,3 +265,45 @@ def test_logical_agent_is_deterministic_for_same_seed():
         return actions
 
     assert run_actions() == run_actions()
+
+
+def test_moving_wumpus_returns_home_step_by_step_without_loop_on_seed_34140180():
+    env = WumpusEnvironment()
+    env.reset(WorldConfig(size=8, seed=34140180))
+    agent = LogicalAgent(engine=DPLLEngine(), fallback="conservative")
+    agent.reset(8)
+
+    for _ in range(100):
+        if env.is_over():
+            break
+        wumpus_before = env.wumpus_position()
+        action = agent.act(env.percepts())
+        env.step(action)
+
+        assert env.outcome() is not Outcome.FELL_IN_PIT
+        if env.outcome() is Outcome.EATEN_BY_WUMPUS:
+            assert not (
+                action is Action.FORWARD
+                and env.agent_position() == wumpus_before
+            )
+
+    assert env.is_over() is True
+
+
+def test_risky_agent_explores_known_no_pit_cells_before_risking_breeze_cell():
+    env = WumpusEnvironment()
+    env.reset(WorldConfig(size=8, seed=34140180))
+    agent = LogicalAgent(engine=DPLLEngine(), fallback="risky")
+    agent.reset(8)
+
+    # T0: em (0, 0) sem percepções -> avança para (0, 1).
+    action0 = agent.act(env.percepts())
+    env.step(action0)
+    assert env.agent_position() == Position(0, 1)
+
+    # T1: em (0, 1) sente brisa; em vez de pular no poço (0, 2), deve girar para
+    # voltar a (0, 0) e explorar (1, 0), já provada livre de poço.
+    action1 = agent.act(env.percepts())
+    env.step(action1)
+    assert action1 in {Action.TURN_LEFT, Action.TURN_RIGHT}
+    assert env.is_over() is False

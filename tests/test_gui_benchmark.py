@@ -165,3 +165,8 @@ def test_historico_reabre_benchmark_salvo_no_modo_correto(tmp_path):
             assert len(app.screen.query(DuelComparisonCard)) == 1
 
     asyncio.run(run())
+
+
+def test_grafico_desfechos_usa_cores_distintas_para_todas_as_categorias():
+    colors = [color for _attr, _label, color in OutcomeStackedChart.SEGMENTS]
+    assert len(colors) == len(set(colors))

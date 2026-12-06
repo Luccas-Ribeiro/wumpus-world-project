@@ -96,6 +96,7 @@ class CNFEngine(LogicalEngine):
         return compile_clauses(kb_clauses(kb))
 
     def entails(self, kb: Any, query: Boolean) -> bool:
+        self.check_deadline()
         self._counter = 0
         start = time.perf_counter()
         try:
@@ -119,10 +120,11 @@ class CNFEngine(LogicalEngine):
         só dá fatos soltos, então a pergunta de segurança ¬P ∧ ¬W vira dois
         testes pequenos: KB ∧ P e KB ∧ W. Isso ajudou muito na Resolução.
         """
-        return all(
-            self.refute(clauses, [frozenset({-literal}) for literal in clause])
-            for clause in encoded_cnf(query)
-        )
+        for clause in encoded_cnf(query):
+            self.check_deadline()
+            if not self.refute(clauses, [frozenset({-literal}) for literal in clause]):
+                return False
+        return True
 
     def refute(self, clauses: list[IntClause], negated_query: list[IntClause]) -> bool:
         """True se clauses ∧ negated_query for insatisfazível."""

@@ -15,8 +15,9 @@ import time
 from collections.abc import Callable
 
 from src.agents.agent_base import Agent
-from src.core.environment import WumpusEnvironment
+from src.core.environment import DEATH_PENALTY, WumpusEnvironment
 from src.core.generator import has_safe_path
+from src.inference.base import InferenceTimeoutError
 from src.simulation.agents import build_agent
 from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
 from src.simulation.metrics import EpisodeOutcome, EpisodeResult
@@ -64,6 +65,13 @@ def _delta_float(before: int | float | None, after: int | float | None) -> float
     return max(0.0, float(after) - float(before or 0.0))
 
 
+def _set_engine_deadline(agent: Agent, deadline: float | None) -> None:
+    engine = getattr(agent, "engine", None)
+    setter = getattr(engine, "set_deadline", None)
+    if callable(setter):
+        setter(deadline)
+
+
 def run_episode(config: BenchmarkConfig, spec: AgentSpec, agent: Agent, seed: int) -> EpisodeResult:
     env = WumpusEnvironment()
     env.reset(config.world_config(seed))
@@ -85,14 +93,30 @@ def run_episode(config: BenchmarkConfig, spec: AgentSpec, agent: Agent, seed: in
             break
 
         start = time.perf_counter()
-        action = agent.act(percepts)
+        deadline = (
+            start + config.decision_time_limit
+            if config.decision_time_limit is not None
+            else None
+        )
+        _set_engine_deadline(agent, deadline)
+        timed_out = False
+        try:
+            action = agent.act(percepts)
+        except InferenceTimeoutError:
+            timed_out = True
+            action = None
+        finally:
+            _set_engine_deadline(agent, None)
         elapsed = time.perf_counter() - start
         decision_times.append(elapsed)
 
-        if config.decision_time_limit is not None and elapsed > config.decision_time_limit:
+        if timed_out or (
+            config.decision_time_limit is not None and elapsed > config.decision_time_limit
+        ):
             outcome = EpisodeOutcome.TIMEOUT
             break
 
+        assert action is not None
         percepts = env.step(action)
         explored.add(env.agent_position())
 
@@ -105,13 +129,14 @@ def run_episode(config: BenchmarkConfig, spec: AgentSpec, agent: Agent, seed: in
     queries = _delta_int(queries_before, _engine_stat(agent, "queries"))
     engine_seconds = _delta_float(seconds_before, _engine_stat(agent, "seconds"))
     limit_hits = _delta_int(limit_hits_before, _engine_stat(agent, "limit_hits"))
+    final_score = env.score() + (DEATH_PENALTY if outcome is EpisodeOutcome.TIMEOUT else 0)
 
     return EpisodeResult(
         agent=spec.label,
         seed=seed,
         outcome=outcome,
         solvable=solvable,
-        score=env.score(),
+        score=final_score,
         steps=len(decision_times),
         arrows_used=1 - env.arrows_left(),
         cells_explored=len(explored),

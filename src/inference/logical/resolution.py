@@ -47,6 +47,7 @@ class ResolutionEngine(CNFEngine):
         self.max_seconds = max_seconds
 
     def refute(self, clauses: list[IntClause], negated_query: list[IntClause]) -> bool:
+        self.check_deadline()
         simplified = self.propagate_units(clauses)
         if simplified is None:
             return True  # KB inconsistente, prova qualquer coisa
@@ -83,9 +84,11 @@ class ResolutionEngine(CNFEngine):
                 for other in tuple(index[-literal]):
                     self.count()
                     attempts += 1
-                    if attempts % 256 == 0 and time.perf_counter() > deadline:
-                        self.stats.limit_hits += 1
-                        return False
+                    if attempts % 256 == 0:
+                        self.check_deadline()
+                        if time.perf_counter() > deadline:
+                            self.stats.limit_hits += 1
+                            return False
                     resolvent = self._simplify((clause - {literal}) | (other - {-literal}), units)
                     if resolvent is None or resolvent in known:
                         continue

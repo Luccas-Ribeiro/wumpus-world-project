@@ -181,7 +181,7 @@ class OutcomeStackedChart(Static):
         ("left_without_gold_rate", "Saiu s/ ouro", "cyan"),
         ("pit_death_rate", "Poço", "yellow"),
         ("wumpus_death_rate", "Wumpus", "red"),
-        ("step_limit_rate", "Limite passos", "magenta"),
+        ("step_limit_rate", "Limite passos", "blue"),
         ("timeout_rate", "Timeout", "bright_black"),
     )
 

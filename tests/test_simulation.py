@@ -6,7 +6,9 @@ from dataclasses import replace
 import pytest
 
 from src.agents.agent_base import Agent
+from src.core.environment import DEATH_PENALTY
 from src.core.models import Action, Percept
+from src.inference.base import LogicalEngine
 from src.simulation import agents as agent_registry
 from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
 from src.simulation.metrics import EpisodeOutcome, EpisodeResult
@@ -151,6 +153,40 @@ def test_limite_de_tempo_encerra_o_episodio(fake_agents):
     [result] = run_benchmark(cfg)
     assert result.outcome is EpisodeOutcome.TIMEOUT
     assert result.steps == 1
+    assert result.score == DEATH_PENALTY
+
+
+def test_deadline_interrompe_multiplas_consultas_dentro_de_um_act(monkeypatch):
+    class SlowQueryEngine(LogicalEngine):
+        name = "SlowQuery"
+
+        def entails(self, kb, query) -> bool:
+            self.check_deadline()
+            time.sleep(0.02)
+            self.check_deadline()
+            return False
+
+    class MultiQueryAgent(ClimbAgent):
+        name = "MultiQuery"
+
+        def __init__(self) -> None:
+            self.engine = SlowQueryEngine()
+
+        def act(self, percepts: list[Percept]) -> Action:
+            for _ in range(25):  # 25 * 0.02s = 0.5s se não interrompesse
+                self.engine.entails(None, None)  # type: ignore[arg-type]
+            return Action.CLIMB
+
+    builders = dict(agent_registry.AGENT_BUILDERS)
+    builders[MultiQueryAgent.name] = lambda spec, seed, _config: MultiQueryAgent()
+    monkeypatch.setattr(agent_registry, "AGENT_BUILDERS", builders)
+
+    cfg = config(episodes=1, agents=(AgentSpec(MultiQueryAgent.name),), decision_time_limit=0.05)
+    [result] = run_benchmark(cfg)
+    assert result.outcome is EpisodeOutcome.TIMEOUT
+    assert result.score == DEATH_PENALTY
+    assert result.limit_hits is not None and result.limit_hits >= 1
+    assert result.max_decision_seconds < 0.25
 
 
 def test_conta_inferencias_quando_o_agente_tem_motor(fake_agents):

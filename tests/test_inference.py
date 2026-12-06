@@ -205,11 +205,11 @@ def test_grito_torna_todas_as_celulas_livres_de_wumpus(engine_class):
 
 
 def test_registro_de_motores():
-    assert list(LOGICAL_ENGINES) == ["DPLL", "Resolução", "Encadeamento para frente"]
-    for name, engine_class in LOGICAL_ENGINES.items():
-        engine = create_logical_engine(name)
+    assert list(LOGICAL_ENGINES) == ["dpll", "resolution", "forward_chaining"]
+    for engine_id, engine_class in LOGICAL_ENGINES.items():
+        engine = create_logical_engine(engine_id)
         assert isinstance(engine, engine_class)
-        assert engine.name == name
+        assert engine.name == engine_class.name
     with pytest.raises(ValueError):
         create_logical_engine("Oráculo")
 

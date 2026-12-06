@@ -270,7 +270,7 @@ class GameScreen(Screen[None]):
 
         if isinstance(self._agent, LogicalAgent):
             log.write(
-                f"[dim]Motor lógico: {self._session.logical_engine} · "
+                f"[dim]Motor lógico: {self._agent.engine.name} · "
                 f"Fallback: {self._session.logical_fallback}[/]"
             )
 
@@ -507,6 +507,11 @@ class GameScreen(Screen[None]):
                 )
 
         self._execute_actions([action])
+
+        if isinstance(self._agent, ProbabilisticAgent) and not self._env.is_over():
+            self._agent.observe(self._env.percepts())
+            self._update_heatmap()
+            self._refresh_ui()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "copy-seed":

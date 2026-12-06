@@ -6,14 +6,21 @@ from dataclasses import replace
 import pytest
 
 from src.agents.agent_base import Agent
+from src.core.environment import DEATH_PENALTY
 from src.core.models import Action, Percept
+from src.inference.base import LogicalEngine
 from src.simulation import agents as agent_registry
 from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
 from src.simulation.metrics import EpisodeOutcome, EpisodeResult
 from src.simulation.runner import run_benchmark
 from src.simulation.seeds import benchmark_seeds
-from src.simulation.stats import summarize, summarize_agent
-from src.simulation.storage import list_benchmarks, load_benchmark, save_benchmark
+from src.simulation.stats import compare_pair, summarize, summarize_agent
+from src.simulation.storage import (
+    list_benchmarks,
+    load_benchmark,
+    load_benchmark_metadata,
+    save_benchmark,
+)
 
 RANDOM = AgentSpec("Agente Aleatório")
 
@@ -70,9 +77,9 @@ class CountingAgent(ClimbAgent):
 @pytest.fixture
 def fake_agents(monkeypatch):
     builders = dict(agent_registry.AGENT_BUILDERS)
-    builders[ClimbAgent.name] = lambda spec, seed: ClimbAgent()
-    builders[SlowAgent.name] = lambda spec, seed: SlowAgent()
-    builders[CountingAgent.name] = lambda spec, seed: CountingAgent()
+    builders[ClimbAgent.name] = lambda spec, seed, _config: ClimbAgent()
+    builders[SlowAgent.name] = lambda spec, seed, _config: SlowAgent()
+    builders[CountingAgent.name] = lambda spec, seed, _config: CountingAgent()
     monkeypatch.setattr(agent_registry, "AGENT_BUILDERS", builders)
 
 
@@ -146,6 +153,40 @@ def test_limite_de_tempo_encerra_o_episodio(fake_agents):
     [result] = run_benchmark(cfg)
     assert result.outcome is EpisodeOutcome.TIMEOUT
     assert result.steps == 1
+    assert result.score == DEATH_PENALTY
+
+
+def test_deadline_interrompe_multiplas_consultas_dentro_de_um_act(monkeypatch):
+    class SlowQueryEngine(LogicalEngine):
+        name = "SlowQuery"
+
+        def entails(self, kb, query) -> bool:
+            self.check_deadline()
+            time.sleep(0.02)
+            self.check_deadline()
+            return False
+
+    class MultiQueryAgent(ClimbAgent):
+        name = "MultiQuery"
+
+        def __init__(self) -> None:
+            self.engine = SlowQueryEngine()
+
+        def act(self, percepts: list[Percept]) -> Action:
+            for _ in range(25):  # 25 * 0.02s = 0.5s se não interrompesse
+                self.engine.entails(None, None)  # type: ignore[arg-type]
+            return Action.CLIMB
+
+    builders = dict(agent_registry.AGENT_BUILDERS)
+    builders[MultiQueryAgent.name] = lambda spec, seed, _config: MultiQueryAgent()
+    monkeypatch.setattr(agent_registry, "AGENT_BUILDERS", builders)
+
+    cfg = config(episodes=1, agents=(AgentSpec(MultiQueryAgent.name),), decision_time_limit=0.05)
+    [result] = run_benchmark(cfg)
+    assert result.outcome is EpisodeOutcome.TIMEOUT
+    assert result.score == DEATH_PENALTY
+    assert result.limit_hits is not None and result.limit_hits >= 1
+    assert result.max_decision_seconds < 0.25
 
 
 def test_conta_inferencias_quando_o_agente_tem_motor(fake_agents):
@@ -202,10 +243,10 @@ def test_resumo_separa_os_agentes_na_ordem():
 
 
 def test_opcoes_do_agente():
-    spec = AgentSpec("Agente Lógico", "DPLL", options=(("fallback", "arriscar"), ("limiar", 0.3)))
-    assert spec.option("fallback") == "arriscar"
+    spec = AgentSpec("Agente Lógico", "dpll", options=(("fallback", "risky"), ("limiar", 0.3)))
+    assert spec.option("fallback") == "risky"
     assert spec.option("outra", 1) == 1
-    assert spec.label == "Agente Lógico (DPLL, fallback=arriscar, limiar=0.3)"
+    assert spec.label == "Agente Lógico (dpll, fallback=risky, limiar=0.3)"
     assert AgentSpec("Agente Aleatório").label == "Agente Aleatório"
 
 
@@ -224,10 +265,37 @@ def test_salvar_e_carregar_benchmark(tmp_path):
 
 
 def test_opcoes_sobrevivem_ao_json(tmp_path, fake_agents):
-    spec = AgentSpec(ClimbAgent.name, "DPLL", options=(("fallback", "voltar"), ("limiar", 0.25)))
+    spec = AgentSpec(ClimbAgent.name, "dpll", options=(("fallback", "conservative"), ("limiar", 0.25)))
     cfg = config(episodes=1, agents=(spec,))
     folder = save_benchmark(cfg, run_benchmark(cfg), root=tmp_path)
     assert load_benchmark(folder)[0] == cfg
+
+
+def test_benchmark_com_agente_probabilistico_e_logico():
+    cfg = config(
+        size=4,
+        episodes=3,
+        pit_count=5,
+        agents=(
+            AgentSpec("Agente Lógico", "dpll"),
+            AgentSpec("Agente Lógico", "forward_chaining"),
+            AgentSpec("Agente Probabilístico", "variable_elimination"),
+            AgentSpec("Agente Probabilístico", "enumeration"),
+        ),
+    )
+    prob_agent = agent_registry.build_agent(
+        AgentSpec("Agente Probabilístico", "variable_elimination"), 0, cfg
+    )
+    assert prob_agent._pit_prior == pytest.approx(5 / 15)
+
+    results = run_benchmark(cfg)
+    assert len(results) == 12
+    assert all(r.inferences is not None for r in results)
+    ve_results = [r for r in results if r.agent == "Agente Probabilístico (variable_elimination)"]
+    en_results = [r for r in results if r.agent == "Agente Probabilístico (enumeration)"]
+    assert [(r.seed, r.outcome, r.score) for r in ve_results] == [
+        (r.seed, r.outcome, r.score) for r in en_results
+    ]
 
 
 def test_lista_benchmarks_do_mais_novo_pro_mais_velho(tmp_path):
@@ -238,3 +306,87 @@ def test_lista_benchmarks_do_mais_novo_pro_mais_velho(tmp_path):
     assert first != second
     assert set(list_benchmarks(tmp_path)) == {first, second}
     assert list_benchmarks(tmp_path / "nao-existe") == []
+
+
+def test_from_row_retrocompativel_com_csv_antigo():
+    legacy_row = {
+        "agent": "Agente Aleatório",
+        "seed": "0",
+        "outcome": "pit",
+        "solvable": "True",
+        "score": "-1001",
+        "steps": "1",
+        "arrows_used": "0",
+        "cells_explored": "2",
+        "inferences": "",
+        "mean_decision_seconds": "0.001",
+        "max_decision_seconds": "0.001",
+    }
+    parsed = EpisodeResult.from_row(legacy_row)
+    assert parsed.killed_wumpus is False
+    assert parsed.got_gold is False
+    assert parsed.queries is None
+    assert parsed.engine_seconds is None
+    assert parsed.limit_hits is None
+
+
+def test_compare_pair_e_novas_metricas_de_resumo():
+    ep = lambda agent, seed, outcome, score, steps, arrows=0, killed=False, gold=False: EpisodeResult(
+        agent=agent,
+        seed=seed,
+        outcome=outcome,
+        solvable=True,
+        score=score,
+        steps=steps,
+        arrows_used=arrows,
+        cells_explored=4,
+        inferences=20,
+        mean_decision_seconds=0.002,
+        max_decision_seconds=0.005,
+        killed_wumpus=killed,
+        got_gold=gold,
+        queries=4,
+        engine_seconds=0.001,
+        limit_hits=0,
+    )
+    results = [
+        ep("A", 0, EpisodeOutcome.WIN, 990, 10, arrows=1, killed=True, gold=True),
+        ep("A", 1, EpisodeOutcome.WIN, 980, 20, arrows=0, killed=False, gold=True),
+        ep("A", 2, EpisodeOutcome.FELL_IN_PIT, -1005, 5, arrows=1, killed=False, gold=True),
+        ep("B", 0, EpisodeOutcome.WIN, 985, 15),
+        ep("B", 1, EpisodeOutcome.LEFT_WITHOUT_GOLD, -10, 10),
+        ep("B", 2, EpisodeOutcome.EATEN_BY_WUMPUS, -1010, 10),
+    ]
+    duel = compare_pair(results, "A", "B")
+    assert duel.common_seeds == 3
+    assert duel.both_won == 1
+    assert duel.only_a_won == 1
+    assert duel.only_b_won == 0
+    assert duel.neither_won == 1
+    assert duel.a_higher_score == 3
+    assert duel.summary_a.mean_win_steps == pytest.approx(15.0)
+    assert duel.summary_a.arrow_accuracy == pytest.approx(0.5)
+    assert duel.summary_a.gold_without_win_rate == pytest.approx(1 / 3)
+    assert duel.summary_a.median_score == 980.0
+    assert duel.summary_a.survival_rate == pytest.approx(2 / 3)
+    assert duel.notable_seeds[0].seed == 1
+
+
+def test_run_benchmark_cancelamento_e_metadata(tmp_path):
+    cfg = config(episodes=10)
+    count = 0
+
+    def cancel_after_three() -> bool:
+        return count >= 3
+
+    def track(done: int, _total: int) -> None:
+        nonlocal count
+        count = done
+
+    partial = run_benchmark(cfg, on_progress=track, is_cancelled=cancel_after_three)
+    assert len(partial) == 3
+
+    folder = save_benchmark(config(episodes=2), run_benchmark(config(episodes=2)), root=tmp_path)
+    meta = load_benchmark_metadata(folder)
+    assert meta.folder == folder
+    assert meta.config.episodes == 2

@@ -132,6 +132,10 @@ class ConfigurationScreen(Screen[None]):
         align: center middle;
         margin-top: 1;
     }
+
+    .actions-row Button {
+        margin: 0 1;
+    }
     """
 
     def __init__(self, initial_config: GameSessionConfig | None = None) -> None:
@@ -349,6 +353,11 @@ class ConfigurationScreen(Screen[None]):
 
             with Horizontal(classes="actions-row"):
                 yield Button(
+                    "Voltar",
+                    id="back-home",
+                    variant="default",
+                )
+                yield Button(
                     "Iniciar",
                     id="start-game",
                     variant="primary",
@@ -408,6 +417,9 @@ class ConfigurationScreen(Screen[None]):
 
         elif event.button.id == "start-game":
             self._try_start()
+
+        elif event.button.id == "back-home":
+            self.app.open_home()  # type: ignore[attr-defined]
 
     def on_input_submitted(self, _event: Input.Submitted) -> None:
         self._try_start()

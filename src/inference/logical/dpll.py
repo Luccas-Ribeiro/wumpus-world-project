@@ -74,7 +74,11 @@ class DPLLEngine(CNFEngine):
         cache[key] = value
 
     def satisfiable(self, clauses: list[IntClause]) -> bool:
-        return _Solver(list(dict.fromkeys(clauses)), self.count).solve()
+        return _Solver(
+            list(dict.fromkeys(clauses)),
+            self.count,
+            self.check_deadline,
+        ).solve()
 
 
 def partition_clauses(
@@ -158,9 +162,10 @@ def connected_components(clauses: list[IntClause]) -> list[list[IntClause]]:
 
 
 class _Solver:
-    def __init__(self, clauses: list[IntClause], count) -> None:
+    def __init__(self, clauses: list[IntClause], count, check_deadline=None) -> None:
         self.clauses = [tuple(clause) for clause in clauses]
         self.count = count
+        self.check_deadline = check_deadline
         self.occurrences: dict[int, list[int]] = defaultdict(list)
         for index, clause in enumerate(self.clauses):
             for literal in clause:
@@ -270,7 +275,11 @@ class _Solver:
         ]
 
         decisions: list[tuple[int, int, bool]] = []  # (posição no trail, literal, já testou o outro valor?)
+        iterations = 0
         while True:
+            iterations += 1
+            if self.check_deadline is not None and iterations % 256 == 0:
+                self.check_deadline()
             pure, shortest, shortest_all_negative, shortest_positive = self.scan()
             if shortest is None:
                 return True  # tudo satisfeito, achou modelo

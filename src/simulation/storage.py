@@ -10,7 +10,7 @@ Cada benchmark vira uma pasta com o horário em que foi salvo:
 
 import csv
 import json
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +20,15 @@ from src.simulation.stats import summarize
 
 DEFAULT_ROOT = Path("data") / "benchmarks"
 FORMAT_VERSION = 1
+
+
+@dataclass(frozen=True)
+class BenchmarkMetadata:
+    """Metadados leves de um benchmark salvo (para listar no histórico sem ler o CSV)."""
+
+    folder: Path
+    name: str
+    config: BenchmarkConfig
 
 
 def config_to_dict(config: BenchmarkConfig) -> dict[str, object]:
@@ -88,6 +97,12 @@ def load_benchmark(folder: Path) -> tuple[BenchmarkConfig, list[EpisodeResult]]:
     with (folder / "episodes.csv").open(encoding="utf-8", newline="") as file:
         results = [EpisodeResult.from_row(row) for row in csv.DictReader(file)]
     return config, results
+
+
+def load_benchmark_metadata(folder: Path) -> BenchmarkMetadata:
+    """Lê apenas config.json de um benchmark salvo."""
+    config = config_from_dict(json.loads((folder / "config.json").read_text(encoding="utf-8")))
+    return BenchmarkMetadata(folder=folder, name=folder.name, config=config)
 
 
 def list_benchmarks(root: Path = DEFAULT_ROOT) -> list[Path]:

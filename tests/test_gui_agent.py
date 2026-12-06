@@ -15,6 +15,7 @@ def test_configuracao_modo_agente_passo_a_passo_e_velocidade():
     async def run():
         app = WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.click("#open-normal")
             # Velocidade inválida (negativa, NaN e inf) exibe erro.
             app.screen.query_one("#actuator-select", Select).value = ActuatorType.AGENT_RANDOM.value
             for invalid_speed in ("-0.5", "nan", "inf"):

@@ -97,10 +97,18 @@ class Factor:
         return Factor(self.variables, {k: v / total for k, v in self.table.items()})
 
 
-def _multiply_all(factors: Iterable[Factor]) -> Factor:
-    result = Factor((), {(): 1.0})
-    for factor in factors:
+def _multiply_all(
+    factors: Iterable[Factor],
+    count: Callable[[int], None] | None = None,
+) -> Factor:
+    iterator = iter(factors)
+    result = next(iterator, None)
+    if result is None:
+        return Factor((), {(): 1.0})
+    for factor in iterator:
         result = result.multiply(factor)
+        if count is not None:
+            count(len(result.table))
     return result
 
 
@@ -110,23 +118,25 @@ class VariableEliminationEngine(ProbabilisticEngine):
     name = "Eliminação de Variáveis"
 
     def probability_of_pit(self, kb: Any, query: Position) -> float:
-        problem = PitProblem.from_kb(kb)
-        trivial = problem.trivial_answer(query)
-        if trivial is not None:
-            return trivial
-        return self._posterior(problem, query)
+        with self._measure_query():
+            problem = PitProblem.from_kb(kb)
+            trivial = problem.trivial_answer(query)
+            if trivial is not None:
+                return trivial
+            return self._posterior(problem, query)
 
     def pit_probabilities(self, kb: Any) -> dict[Position, float]:
-        problem = PitProblem.from_kb(kb)
-        result: dict[Position, float] = {}
-        for y in range(kb.height):
-            for x in range(kb.width):
-                position = Position(x, y)
-                trivial = problem.trivial_answer(position)
-                result[position] = (
-                    self._posterior(problem, position) if trivial is None else trivial
-                )
-        return result
+        with self._measure_query():
+            problem = PitProblem.from_kb(kb)
+            result: dict[Position, float] = {}
+            for y in range(kb.height):
+                for x in range(kb.width):
+                    position = Position(x, y)
+                    trivial = problem.trivial_answer(position)
+                    result[position] = (
+                        self._posterior(problem, position) if trivial is None else trivial
+                    )
+            return result
 
     @staticmethod
     def _build_factors(problem: PitProblem) -> list[Factor]:
@@ -188,8 +198,10 @@ class VariableEliminationEngine(ProbabilisticEngine):
             variable = self._next_to_eliminate(hidden, factors)
             involved = [factor for factor in factors if variable in factor.variables]
             factors = [factor for factor in factors if variable not in factor.variables]
-            factors.append(_multiply_all(involved).sum_out(variable))
+            combined = _multiply_all(involved, self.count)
+            self.count(len(combined.table))
+            factors.append(combined.sum_out(variable))
             hidden.discard(variable)
 
-        joint = _multiply_all(factors).normalize()
+        joint = _multiply_all(factors, self.count).normalize()
         return joint.table[(True,)]

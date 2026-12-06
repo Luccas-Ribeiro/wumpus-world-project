@@ -183,3 +183,46 @@ def test_celulas_mostram_probabilidade_e_fundo_escuro_para_prior():
             assert "%" not in str(start_cell.content)
 
     asyncio.run(run())
+
+
+def test_fronteira_com_prior_e_modo_claro_mantem_probabilidade_visivel():
+    async def run():
+        config = WorldConfig(size=4, seed=42, pit_count=3)
+        env = WumpusEnvironment()
+        env.reset(config)
+        prior = 0.2
+        frontier_prior = Position(1, 0)
+        distant_prior = Position(3, 3)
+        pit_risks = {
+            START: 0.0,
+            frontier_prior: prior,
+            distant_prior: prior,
+        }
+        heatmap_colors = {pos: risk_to_color(risk) for pos, risk in pit_risks.items()}
+
+        app = _GridHarnessApp(size=4)
+        async with app.run_test(size=(60, 24)):
+            grid = app.query_one("#grid", WorldGridWidget)
+            grid.refresh_from_env(
+                env,
+                {START},
+                {START: set(env.percepts())},
+                light_mode=True,
+                heatmap_colors=heatmap_colors,
+                pit_risks=pit_risks,
+                pit_prior=prior,
+            )
+
+            # Fronteira mesmo com P == prior usa cor real do heatmap e exibe "%".
+            fp = grid.cell_at(frontier_prior)
+            assert fp.state.pit_is_prior is False
+            assert fp.custom_background == risk_to_color(prior)
+            assert "20%" in str(fp.content)
+
+            # Célula distante ainda fica no fundo escuro neutro, mas continua exibindo "%".
+            dp = grid.cell_at(distant_prior)
+            assert dp.state.pit_is_prior is True
+            assert dp.custom_background == UNEXPLORED_PRIOR_COLOR
+            assert "20%" in str(dp.content)
+
+    asyncio.run(run())

@@ -1,6 +1,6 @@
 """Motores de inferência probabilística e o registro usado pela GUI."""
 
-from src.inference.base import ProbabilisticEngine
+from src.inference.base import InferenceStats, ProbabilisticEngine
 from src.inference.probabilistic.enumeration import EnumerationEngine
 from src.inference.probabilistic.variable_elimination import VariableEliminationEngine
 
@@ -26,6 +26,7 @@ __all__ = [
     "DEFAULT_PROBABILISTIC_ENGINE",
     "PROBABILISTIC_ENGINES",
     "EnumerationEngine",
+    "InferenceStats",
     "VariableEliminationEngine",
     "create_probabilistic_engine",
 ]

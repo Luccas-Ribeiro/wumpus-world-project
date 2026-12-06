@@ -5,21 +5,27 @@ from src.inference.logical.dpll import DPLLEngine
 from src.inference.logical.forward_chaining import ForwardChainingEngine
 from src.inference.logical.resolution import ResolutionEngine
 
+# Registro `id -> classe`. A GUI lista as chaves e usa `.name` como rótulo.
 LOGICAL_ENGINES: dict[str, type[CNFEngine]] = {
-    engine.name: engine for engine in (DPLLEngine, ResolutionEngine, ForwardChainingEngine)
+    "dpll": DPLLEngine,
+    "resolution": ResolutionEngine,
+    "forward_chaining": ForwardChainingEngine,
 }
 
+DEFAULT_LOGICAL_ENGINE = "dpll"
 
-def create_logical_engine(name: str) -> CNFEngine:
-    """Cria o motor pelo nome que aparece na interface."""
+
+def create_logical_engine(engine_id: str) -> CNFEngine:
+    """Instancia o motor lógico registrado em `engine_id`."""
     try:
-        return LOGICAL_ENGINES[name]()
+        return LOGICAL_ENGINES[engine_id]()
     except KeyError:
         options = ", ".join(LOGICAL_ENGINES)
-        raise ValueError(f"motor lógico desconhecido: {name!r} (opções: {options})") from None
+        raise ValueError(f"motor lógico desconhecido: {engine_id!r} (opções: {options})") from None
 
 
 __all__ = [
+    "DEFAULT_LOGICAL_ENGINE",
     "LOGICAL_ENGINES",
     "CNFEngine",
     "DPLLEngine",

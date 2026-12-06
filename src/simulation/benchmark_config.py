@@ -22,7 +22,7 @@ class AgentSpec:
     do lógico ou o limiar de risco do probabilístico. Fica como tupla de
     pares pra config continuar imutável:
 
-        AgentSpec("Agente Lógico", "DPLL", options=(("fallback", "arriscar"),))
+        AgentSpec("Agente Lógico", "dpll", options=(("fallback", "risky"),))
     """
 
     agent: str

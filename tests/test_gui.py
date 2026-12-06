@@ -29,6 +29,8 @@ def test_navega_da_configuracao_ao_resultado_e_volta():
     async def navigate():
         app = view.WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            assert isinstance(app.screen, view.HomeScreen)
+            await pilot.click("#open-normal")
             assert isinstance(app.screen, ConfigurationScreen)
             assert str(app.screen.query_one(".stage-title", Label).content) == "Configuração"
 
@@ -51,6 +53,7 @@ def test_configuracao_valida_campos_e_aplica_seed_e_pocos_fixos():
     async def run():
         app = view.WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.click("#open-normal")
             # Tamanho inválido deve exibir erro e manter na configuração.
             app.screen.query_one("#size-input", Input).value = "2"
             await pilot.click("#start-game")
@@ -215,6 +218,7 @@ def test_espaco_aciona_botao_focado_na_game_screen():
     async def run():
         app = view.WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.click("#open-normal")
             await pilot.press("enter")
             assert isinstance(app.screen, GameScreen)
 

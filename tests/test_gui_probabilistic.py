@@ -98,6 +98,7 @@ def test_configuracao_mostra_campos_do_agente_probabilistico_so_quando_escolhido
     async def run():
         app = WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.click("#open-normal")
             assert isinstance(app.screen, ConfigurationScreen)
             row = app.screen.query_one("#prob-row")
             assert row.display is False

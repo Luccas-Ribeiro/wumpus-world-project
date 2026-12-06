@@ -34,6 +34,11 @@ class EpisodeResult:
     inferences: int | None   # None quando o agente não expõe um motor
     mean_decision_seconds: float
     max_decision_seconds: float
+    killed_wumpus: bool = False
+    got_gold: bool = False
+    queries: int | None = None
+    engine_seconds: float | None = None
+    limit_hits: int | None = None
 
     @property
     def won(self) -> bool:
@@ -48,6 +53,14 @@ class EpisodeResult:
     @classmethod
     def from_row(cls, row: dict[str, str]) -> "EpisodeResult":
         """Lê de volta uma linha do CSV (tudo chega como texto)."""
+        def _opt_int(key: str) -> int | None:
+            raw = row.get(key, "")
+            return int(raw) if raw else None
+
+        def _opt_float(key: str) -> float | None:
+            raw = row.get(key, "")
+            return float(raw) if raw else None
+
         return cls(
             agent=row["agent"],
             seed=int(row["seed"]),
@@ -57,7 +70,12 @@ class EpisodeResult:
             steps=int(row["steps"]),
             arrows_used=int(row["arrows_used"]),
             cells_explored=int(row["cells_explored"]),
-            inferences=int(row["inferences"]) if row["inferences"] else None,
+            inferences=_opt_int("inferences"),
             mean_decision_seconds=float(row["mean_decision_seconds"]),
             max_decision_seconds=float(row["max_decision_seconds"]),
+            killed_wumpus=row.get("killed_wumpus", "False") == "True",
+            got_gold=row.get("got_gold", "False") == "True",
+            queries=_opt_int("queries"),
+            engine_seconds=_opt_float("engine_seconds"),
+            limit_hits=_opt_int("limit_hits"),
         )

@@ -211,6 +211,28 @@ def test_registro_de_motores():
         create_probabilistic_engine("inexistente")
 
 
+@pytest.mark.parametrize("engine_class", ENGINES)
+def test_instrumentacao_conta_consultas_inferencias_e_tempo(engine_class):
+    kb = aima_kb(engine_class)
+    engine = kb._engine
+    kb.ask(Position(1, 1))
+    kb.ask(Position(2, 0))
+
+    assert engine.stats.queries == 2
+    assert engine.stats.inferences > 0
+    assert engine.stats.last_inferences > 0
+    assert engine.stats.seconds >= engine.stats.last_seconds > 0
+
+    kb.pit_probabilities()
+    assert engine.stats.queries == 3
+    assert engine.stats.last_inferences > 0
+
+    engine.reset_stats()
+    assert engine.stats.queries == 0
+    assert engine.stats.inferences == 0
+    assert engine.stats.seconds == 0.0
+
+
 # ---- Wumpus móvel (6.6) ----
 
 

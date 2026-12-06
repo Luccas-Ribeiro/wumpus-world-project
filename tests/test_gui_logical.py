@@ -28,7 +28,7 @@ def test_configuracao_mostra_campos_do_agente_logico_so_quando_escolhido():
             assert logical_row.display is True
             assert prob_row.display is False
 
-            app.screen.query_one("#logical-engine-select", Select).value = "Resolução"
+            app.screen.query_one("#logical-engine-select", Select).value = "resolution"
             app.screen.query_one("#logical-fallback-select", Select).value = "risky"
             app.screen.query_one("#seed-input", Input).value = "7"
             app.screen.query_one("#start-game", Button).press()
@@ -38,7 +38,7 @@ def test_configuracao_mostra_campos_do_agente_logico_so_quando_escolhido():
             assert isinstance(app.screen, GameScreen)
             session = app.screen.session
             assert session.actuator is ActuatorType.AGENT_LOGICAL
-            assert session.logical_engine == "Resolução"
+            assert session.logical_engine == "resolution"
             assert session.logical_fallback == "risky"
             assert app.screen.heatmap_enabled is False
 
@@ -54,7 +54,7 @@ def test_agente_logico_na_game_screen_registra_motor_e_explicacao():
                 actuator=ActuatorType.AGENT_LOGICAL,
                 pit_mode=PitMode.COUNT,
                 step_delay=None,
-                logical_engine="DPLL",
+                logical_engine="dpll",
                 logical_fallback="conservative",
             )
             app.start_game(session)

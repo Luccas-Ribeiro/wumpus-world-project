@@ -3,7 +3,7 @@
 Uso (na raiz do projeto):
     python -m scripts.run_benchmark
     python -m scripts.run_benchmark --size 6 --episodes 100 --agent "Agente Aleatório"
-    python -m scripts.run_benchmark --agent "Agente Lógico:DPLL" --agent "Agente Lógico:Resolução"
+    python -m scripts.run_benchmark --agent "Agente Lógico:dpll" --agent "Agente Lógico:resolution"
 
 O agente é passado como "nome" ou "nome:motor". Os nomes disponíveis
 estão em src/simulation/agents.py.

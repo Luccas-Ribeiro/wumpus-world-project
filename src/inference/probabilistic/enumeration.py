@@ -24,26 +24,27 @@ class EnumerationEngine(ProbabilisticEngine):
     name = "Enumeração"
 
     def probability_of_pit(self, kb: Any, query: Position) -> float:
-        problem = PitProblem.from_kb(kb)
-        trivial = problem.trivial_answer(query)
-        if trivial is not None:
-            return trivial
-        return self._frontier_posterior(problem)[query]
+        with self._measure_query():
+            problem = PitProblem.from_kb(kb)
+            trivial = problem.trivial_answer(query)
+            if trivial is not None:
+                return trivial
+            return self._frontier_posterior(problem)[query]
 
     def pit_probabilities(self, kb: Any) -> dict[Position, float]:
         """Uma única enumeração responde a fronteira inteira."""
-        problem = PitProblem.from_kb(kb)
-        posterior = self._frontier_posterior(problem) if problem.frontier else {}
-        result: dict[Position, float] = {}
-        for y in range(kb.height):
-            for x in range(kb.width):
-                position = Position(x, y)
-                trivial = problem.trivial_answer(position)
-                result[position] = posterior[position] if trivial is None else trivial
-        return result
+        with self._measure_query():
+            problem = PitProblem.from_kb(kb)
+            posterior = self._frontier_posterior(problem) if problem.frontier else {}
+            result: dict[Position, float] = {}
+            for y in range(kb.height):
+                for x in range(kb.width):
+                    position = Position(x, y)
+                    trivial = problem.trivial_answer(position)
+                    result[position] = posterior[position] if trivial is None else trivial
+            return result
 
-    @staticmethod
-    def _frontier_posterior(problem: PitProblem) -> dict[Position, float]:
+    def _frontier_posterior(self, problem: PitProblem) -> dict[Position, float]:
         order = problem.frontier
         index = {cell: i for i, cell in enumerate(order)}
 
@@ -80,6 +81,7 @@ class EnumerationEngine(ProbabilisticEngine):
             cell = order[depth]
             prior = problem.prior(cell)
             for has_pit in (False, True):
+                self.count()
                 branch = weight * (prior if has_pit else 1.0 - prior)
                 if branch == 0.0:
                     continue

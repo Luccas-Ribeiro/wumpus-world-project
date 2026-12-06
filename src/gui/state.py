@@ -14,14 +14,13 @@ from src.agents.random_agent import RandomAgent
 from src.core.config import WorldConfig
 from src.core.environment import Outcome
 from src.core.models import Direction
-from src.inference.logical import LOGICAL_ENGINES, create_logical_engine
+from src.inference.logical import DEFAULT_LOGICAL_ENGINE, create_logical_engine
 from src.inference.probabilistic import (
     DEFAULT_PROBABILISTIC_ENGINE,
     create_probabilistic_engine,
 )
 
 
-DEFAULT_LOGICAL_ENGINE = next(iter(LOGICAL_ENGINES))
 DEFAULT_LOGICAL_FALLBACK = "conservative"
 
 

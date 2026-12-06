@@ -70,9 +70,9 @@ class CountingAgent(ClimbAgent):
 @pytest.fixture
 def fake_agents(monkeypatch):
     builders = dict(agent_registry.AGENT_BUILDERS)
-    builders[ClimbAgent.name] = lambda spec, seed: ClimbAgent()
-    builders[SlowAgent.name] = lambda spec, seed: SlowAgent()
-    builders[CountingAgent.name] = lambda spec, seed: CountingAgent()
+    builders[ClimbAgent.name] = lambda spec, seed, _config: ClimbAgent()
+    builders[SlowAgent.name] = lambda spec, seed, _config: SlowAgent()
+    builders[CountingAgent.name] = lambda spec, seed, _config: CountingAgent()
     monkeypatch.setattr(agent_registry, "AGENT_BUILDERS", builders)
 
 
@@ -202,10 +202,10 @@ def test_resumo_separa_os_agentes_na_ordem():
 
 
 def test_opcoes_do_agente():
-    spec = AgentSpec("Agente Lógico", "DPLL", options=(("fallback", "arriscar"), ("limiar", 0.3)))
-    assert spec.option("fallback") == "arriscar"
+    spec = AgentSpec("Agente Lógico", "dpll", options=(("fallback", "risky"), ("limiar", 0.3)))
+    assert spec.option("fallback") == "risky"
     assert spec.option("outra", 1) == 1
-    assert spec.label == "Agente Lógico (DPLL, fallback=arriscar, limiar=0.3)"
+    assert spec.label == "Agente Lógico (dpll, fallback=risky, limiar=0.3)"
     assert AgentSpec("Agente Aleatório").label == "Agente Aleatório"
 
 
@@ -224,10 +224,37 @@ def test_salvar_e_carregar_benchmark(tmp_path):
 
 
 def test_opcoes_sobrevivem_ao_json(tmp_path, fake_agents):
-    spec = AgentSpec(ClimbAgent.name, "DPLL", options=(("fallback", "voltar"), ("limiar", 0.25)))
+    spec = AgentSpec(ClimbAgent.name, "dpll", options=(("fallback", "conservative"), ("limiar", 0.25)))
     cfg = config(episodes=1, agents=(spec,))
     folder = save_benchmark(cfg, run_benchmark(cfg), root=tmp_path)
     assert load_benchmark(folder)[0] == cfg
+
+
+def test_benchmark_com_agente_probabilistico_e_logico():
+    cfg = config(
+        size=4,
+        episodes=3,
+        pit_count=5,
+        agents=(
+            AgentSpec("Agente Lógico", "dpll"),
+            AgentSpec("Agente Lógico", "forward_chaining"),
+            AgentSpec("Agente Probabilístico", "variable_elimination"),
+            AgentSpec("Agente Probabilístico", "enumeration"),
+        ),
+    )
+    prob_agent = agent_registry.build_agent(
+        AgentSpec("Agente Probabilístico", "variable_elimination"), 0, cfg
+    )
+    assert prob_agent._pit_prior == pytest.approx(5 / 15)
+
+    results = run_benchmark(cfg)
+    assert len(results) == 12
+    assert all(r.inferences is not None for r in results)
+    ve_results = [r for r in results if r.agent == "Agente Probabilístico (variable_elimination)"]
+    en_results = [r for r in results if r.agent == "Agente Probabilístico (enumeration)"]
+    assert [(r.seed, r.outcome, r.score) for r in ve_results] == [
+        (r.seed, r.outcome, r.score) for r in en_results
+    ]
 
 
 def test_lista_benchmarks_do_mais_novo_pro_mais_velho(tmp_path):

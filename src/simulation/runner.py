@@ -36,7 +36,7 @@ def run_benchmark(
     results: list[EpisodeResult] = []
     for spec in config.agents:
         for seed in seeds:
-            agent = build_agent(spec, seed)
+            agent = build_agent(spec, seed, config)
             results.append(run_episode(config, spec, agent, seed))
             if on_progress is not None:
                 on_progress(len(results), total)

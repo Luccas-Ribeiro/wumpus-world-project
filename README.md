@@ -288,7 +288,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   from src.inference.logical import create_logical_engine
   from src.kb.logical_kb import LogicalKB
 
-  engine = create_logical_engine("DPLL")   # ou "Resolução" / "Encadeamento para frente"
+  engine = create_logical_engine("dpll")   # ou "resolution" / "forward_chaining"
   kb = LogicalKB(engine, width=4)
   kb.tell(position, percepts)
   kb.ask(cell)     # True se a célula com certeza não tem poço nem Wumpus

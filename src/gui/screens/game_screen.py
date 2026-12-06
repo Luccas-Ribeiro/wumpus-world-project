@@ -270,7 +270,7 @@ class GameScreen(Screen[None]):
 
         if isinstance(self._agent, LogicalAgent):
             log.write(
-                f"[dim]Motor lógico: {self._session.logical_engine} · "
+                f"[dim]Motor lógico: {self._agent.engine.name} · "
                 f"Fallback: {self._session.logical_fallback}[/]"
             )
 

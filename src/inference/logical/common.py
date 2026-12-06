@@ -13,7 +13,7 @@ from typing import Any
 
 from sympy.logic.boolalg import Boolean
 
-from src.inference.base import LogicalEngine
+from src.inference.base import InferenceStats, LogicalEngine
 from src.inference.logical.cnf import Clause, to_cnf
 
 type IntClause = frozenset[int]
@@ -72,30 +72,13 @@ def kb_clauses(kb: Any) -> list[IntClause]:
     return list(clauses)
 
 
-@dataclass
-class InferenceStats:
-    """Números do motor pro benchmark. Os campos last_* são da última consulta."""
-
-    queries: int = 0
-    inferences: int = 0
-    seconds: float = 0.0
-    limit_hits: int = 0
-    last_inferences: int = 0
-    last_seconds: float = 0.0
-
-    @property
-    def mean_seconds(self) -> float:
-        return self.seconds / self.queries if self.queries else 0.0
-
-
 class CNFEngine(LogicalEngine):
     """Base dos motores que trabalham com as cláusulas da KB."""
 
     complete: bool = True  # False no encadeamento, que não prova tudo
 
     def __init__(self) -> None:
-        self.stats = InferenceStats()
-        self._counter = 0
+        super().__init__()
         self._kb_cache_key: tuple[int, int] | None = None
         self._compiled_kb: CompiledKB | None = None
         self._current_compiled: CompiledKB | None = None
@@ -111,10 +94,6 @@ class CNFEngine(LogicalEngine):
             self._compiled_kb = compiled
             return compiled
         return compile_clauses(kb_clauses(kb))
-
-    def count(self, amount: int = 1) -> None:
-        """Soma passos de inferência na consulta atual."""
-        self._counter += amount
 
     def entails(self, kb: Any, query: Boolean) -> bool:
         self._counter = 0
@@ -148,6 +127,3 @@ class CNFEngine(LogicalEngine):
     def refute(self, clauses: list[IntClause], negated_query: list[IntClause]) -> bool:
         """True se clauses ∧ negated_query for insatisfazível."""
         raise NotImplementedError
-
-    def reset_stats(self) -> None:
-        self.stats = InferenceStats()

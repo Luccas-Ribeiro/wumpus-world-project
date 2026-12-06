@@ -15,6 +15,7 @@ def test_configuracao_mostra_campos_do_agente_logico_so_quando_escolhido():
     async def run():
         app = WumpusApp()
         async with app.run_test(size=(110, 36)) as pilot:
+            await pilot.click("#open-normal")
             assert isinstance(app.screen, ConfigurationScreen)
             logical_row = app.screen.query_one("#logical-row")
             prob_row = app.screen.query_one("#prob-row")

@@ -12,8 +12,13 @@ from src.simulation.benchmark_config import AgentSpec, BenchmarkConfig
 from src.simulation.metrics import EpisodeOutcome, EpisodeResult
 from src.simulation.runner import run_benchmark
 from src.simulation.seeds import benchmark_seeds
-from src.simulation.stats import summarize, summarize_agent
-from src.simulation.storage import list_benchmarks, load_benchmark, save_benchmark
+from src.simulation.stats import compare_pair, summarize, summarize_agent
+from src.simulation.storage import (
+    list_benchmarks,
+    load_benchmark,
+    load_benchmark_metadata,
+    save_benchmark,
+)
 
 RANDOM = AgentSpec("Agente Aleatório")
 
@@ -265,3 +270,87 @@ def test_lista_benchmarks_do_mais_novo_pro_mais_velho(tmp_path):
     assert first != second
     assert set(list_benchmarks(tmp_path)) == {first, second}
     assert list_benchmarks(tmp_path / "nao-existe") == []
+
+
+def test_from_row_retrocompativel_com_csv_antigo():
+    legacy_row = {
+        "agent": "Agente Aleatório",
+        "seed": "0",
+        "outcome": "pit",
+        "solvable": "True",
+        "score": "-1001",
+        "steps": "1",
+        "arrows_used": "0",
+        "cells_explored": "2",
+        "inferences": "",
+        "mean_decision_seconds": "0.001",
+        "max_decision_seconds": "0.001",
+    }
+    parsed = EpisodeResult.from_row(legacy_row)
+    assert parsed.killed_wumpus is False
+    assert parsed.got_gold is False
+    assert parsed.queries is None
+    assert parsed.engine_seconds is None
+    assert parsed.limit_hits is None
+
+
+def test_compare_pair_e_novas_metricas_de_resumo():
+    ep = lambda agent, seed, outcome, score, steps, arrows=0, killed=False, gold=False: EpisodeResult(
+        agent=agent,
+        seed=seed,
+        outcome=outcome,
+        solvable=True,
+        score=score,
+        steps=steps,
+        arrows_used=arrows,
+        cells_explored=4,
+        inferences=20,
+        mean_decision_seconds=0.002,
+        max_decision_seconds=0.005,
+        killed_wumpus=killed,
+        got_gold=gold,
+        queries=4,
+        engine_seconds=0.001,
+        limit_hits=0,
+    )
+    results = [
+        ep("A", 0, EpisodeOutcome.WIN, 990, 10, arrows=1, killed=True, gold=True),
+        ep("A", 1, EpisodeOutcome.WIN, 980, 20, arrows=0, killed=False, gold=True),
+        ep("A", 2, EpisodeOutcome.FELL_IN_PIT, -1005, 5, arrows=1, killed=False, gold=True),
+        ep("B", 0, EpisodeOutcome.WIN, 985, 15),
+        ep("B", 1, EpisodeOutcome.LEFT_WITHOUT_GOLD, -10, 10),
+        ep("B", 2, EpisodeOutcome.EATEN_BY_WUMPUS, -1010, 10),
+    ]
+    duel = compare_pair(results, "A", "B")
+    assert duel.common_seeds == 3
+    assert duel.both_won == 1
+    assert duel.only_a_won == 1
+    assert duel.only_b_won == 0
+    assert duel.neither_won == 1
+    assert duel.a_higher_score == 3
+    assert duel.summary_a.mean_win_steps == pytest.approx(15.0)
+    assert duel.summary_a.arrow_accuracy == pytest.approx(0.5)
+    assert duel.summary_a.gold_without_win_rate == pytest.approx(1 / 3)
+    assert duel.summary_a.median_score == 980.0
+    assert duel.summary_a.survival_rate == pytest.approx(2 / 3)
+    assert duel.notable_seeds[0].seed == 1
+
+
+def test_run_benchmark_cancelamento_e_metadata(tmp_path):
+    cfg = config(episodes=10)
+    count = 0
+
+    def cancel_after_three() -> bool:
+        return count >= 3
+
+    def track(done: int, _total: int) -> None:
+        nonlocal count
+        count = done
+
+    partial = run_benchmark(cfg, on_progress=track, is_cancelled=cancel_after_three)
+    assert len(partial) == 3
+
+    folder = save_benchmark(config(episodes=2), run_benchmark(config(episodes=2)), root=tmp_path)
+    meta = load_benchmark_metadata(folder)
+    assert meta.folder == folder
+    assert meta.config.episodes == 2

@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 from src.agents.agent_base import Agent
 from src.agents.logical_agent import LogicalAgent
@@ -19,6 +20,8 @@ from src.inference.probabilistic import (
     DEFAULT_PROBABILISTIC_ENGINE,
     create_probabilistic_engine,
 )
+from src.simulation.benchmark_config import BenchmarkConfig
+from src.simulation.metrics import EpisodeResult
 
 
 DEFAULT_LOGICAL_FALLBACK = "conservative"
@@ -125,3 +128,20 @@ class CellViewState:
     heatmap_color: str | None = None
     pit_probability: float | None = None
     pit_is_prior: bool = False
+
+
+class BenchmarkMode(Enum):
+    """Modo de execução/visualização do benchmark na GUI."""
+
+    GENERAL = "general"
+    DUEL = "duel"
+
+
+@dataclass(frozen=True)
+class BenchmarkViewData:
+    """Pacote enviado à tela de resultados de benchmark."""
+
+    config: BenchmarkConfig
+    results: tuple[EpisodeResult, ...]
+    mode: BenchmarkMode
+    saved_path: Path | None = None

@@ -44,10 +44,10 @@ Tudo é configurável e executado por uma interface de terminal construída com 
 | | **Heatmap em tempo real**, embutido na própria grade (apenas no modelo probabilístico) | [x] |
 | **Interface** | Escolha do atuador (você ou um agente) | [x] |
 | | Avanço da simulação por tecla, com percepções e ações exibidas em log lateral a cada passo | [x] |
-| | Tela de benchmark: mesma configuração e mesmas seeds para todos os agentes | [ ] |
-| | Métricas comparáveis: vitória, pontuação (média e desvio), mortes por poço e por Wumpus, tempo por decisão | [ ] |
-| | Limite de passos e de tempo por decisão, para nenhum motor travar o benchmark | [ ] |
-| | Gráficos comparativos e histórico de benchmarks salvos | [ ] |
+| | Tela de benchmark: mesma configuração e mesmas seeds para todos os agentes | [x] |
+| | Métricas comparáveis: vitória, pontuação (média e desvio), mortes por poço e por Wumpus, tempo por decisão | [x] |
+| | Limite de passos e de tempo por decisão, para nenhum motor travar o benchmark | [x] |
+| | Gráficos comparativos e histórico de benchmarks salvos | [x] |
 | **Opcional** | Modo "mundo claro" (o usuário vê o mundo todo, o agente continua às cegas) | [x] |
 
 
@@ -135,7 +135,7 @@ pytest
 
 ---
 
-A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo** e **Encerrar partida** para abrir o **Resultado**. Selecione **Nova partida** para voltar à configuração ou pressione **Q** para sair.
+A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **Configuração** → **Jogo** → **Resultado**) e **Benchmarks** (leva ao **Menu de Benchmarks**, com **Benchmark Geral**, **Embate (1v1)** e **Histórico** de benchmarks salvos). Pressione **Q** para sair.
 
 ## 📁 Estrutura dos Arquivos
 
@@ -188,18 +188,25 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
 │       ├── state.py               # Contratos de estado entre telas e agentes
 │       ├── view.py                # Montagem da visão da grade para renderização
 │       ├── screens/
-│       │   ├── config_screen.py   # Configuração da partida
-│       │   ├── game_screen.py     # Partida (humano ou agente)
-│       │   ├── result_screen.py   # Resultado da partida
-│       │   ├── benchmark_screen.py    # Configuração do benchmark
-│       │   └── benchmark_results.py   # Tabela e gráficos comparativos
+│       │   ├── home_screen.py             # Tela inicial (Iniciar / Benchmarks)
+│       │   ├── config_screen.py           # Configuração da partida
+│       │   ├── game_screen.py             # Partida (humano ou agente)
+│       │   ├── result_screen.py           # Resultado da partida
+│       │   ├── benchmark_menu_screen.py   # Menu de benchmarks (Geral, 1v1 e histórico)
+│       │   ├── benchmark_screen.py        # Configuração e execução (Geral e Embate 1v1)
+│       │   └── benchmark_results.py       # Tabelas e gráficos comparativos (VerticalScroll)
 │       └── widgets/
+│           ├── world_grid.py              # Grade N×N com suporte a heatmap dinâmico
+│           ├── status_panel.py            # Painel lateral de status, percepções e legenda
+│           └── benchmark_charts.py        # Gráficos em Textual/Rich para o benchmark
 ├── tests/                         # Testes obrigatórios (pytest)
 │   ├── test_world.py              # Mesma seed gera o mesmo mundo
 │   ├── test_inference.py          # Motores lógicos (Fase 4)
 │   ├── test_inference_probabilistic.py  # Exemplo do AIMA e consistência entre motores (Fase 6)
 │   ├── test_probabilistic_agent.py
-│   └── test_gui_probabilistic.py  # Heatmap e seletor de motor na GUI
+│   ├── test_simulation.py         # Runner, métricas, agregação, 1v1 e persistência (Fase 7.A)
+│   ├── test_gui_probabilistic.py  # Heatmap e seletor de motor na GUI
+│   └── test_gui_benchmark.py      # Telas, modos e histórico de benchmark na GUI (Fase 7.B)
 ├── data/                          # Resultados exportados e histórico de seeds
 │   └── benchmarks/                # Um diretório por benchmark: config + resultados
 ├── assets/                        # Prints, GIFs e gráficos
@@ -332,7 +339,7 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   - [x] **6.2** **Inferência por enumeração**: calcular `P(Poço_x_y | evidências)` separando células de fronteira das demais.
   - [x] **6.3** **Eliminação de variáveis**: fatores, restrição por evidência, produto, soma, normalização e ordem de eliminação.
   - [x] **6.4** Interface comum `ProbabilisticEngine` e registro de motores para a GUI.
-  - [x] **6.5** **Teste obrigatório** (`tests/test_inference.py`): validar com o exemplo do AIMA (`p = 0,2`, brisas em duas células vizinhas à origem): ≈ 0,31 para `[1,3]` e `[3,1]` e ≈ 0,86 para `[2,2]`. Enumeração e Eliminação devem coincidir.
+  - [x] **6.5** **Teste obrigatório** (`tests/test_inference_probabilistic.py`): validar com o exemplo do AIMA (`p = 0,2`, brisas em duas células vizinhas à origem): ≈ 0,31 para `[1,3]` e `[3,1]` e ≈ 0,86 para `[2,2]`. Enumeração e Eliminação devem coincidir.
   - [x] **6.6** **Wumpus móvel:** como o fedor só reflete a posição do Wumpus no momento da percepção (3.7), a evidência sobre ele deve ser descartada a cada vez que ele se move, mantendo apenas a evidência de poços (estática). Documentar essa simplificação: o heatmap trata o risco de poço, que é estável; o risco de Wumpus é tratado à parte, com a evidência mais recente apenas.
   - [x] **6.7** Agente probabilístico: escolhe a célula de menor risco de poço (via `ProbabilisticKB`), com limiar de risco configurável (voltando à saída quando toda a fronteira exceder o limiar), e estima o risco do Wumpus separadamente a partir das evidências recentes de fedor (`kb.stenches`) para decidir quando atirar.
   - [x] **6.8** **Heatmap em tempo real, embutido na grade:** a cada passo, recalcular `P(Poço_x_y | evidências)` para todas as células e atualizar a cor de fundo do widget da grade (Fase 2.3) proporcionalmente ao risco, sem abrir uma tela separada. Isso é viável porque o widget já é redesenhado a cada turno, então basta mapear probabilidade → cor (ex.: verde a vermelho) e aplicar como estilo da célula.
@@ -391,11 +398,11 @@ A interface abre na tela **Configuração**. Use **Iniciar** para ir ao **Jogo**
   
   #### 7.B — Tela de benchmark na GUI (`gui/screens/`)
   
-  - [ ] **7.B.1** `benchmark_screen.py`: monta o `BenchmarkConfig` com tamanho, poços, número de episódios, faixa de seeds e seleção de agentes, motores e suas políticas (ex.: fallback do lógico e limiar de risco do probabilístico). Não contém regra de experimento.
-  - [ ] **7.B.2** Execução em *worker* do Textual, com barra de progresso, sem travar a interface.
-  - [ ] **7.B.3** `benchmark_results.py`: tabela comparativa por combinação agente + motor, com as métricas do 7.A.5.
-  - [ ] **7.B.4** Gráficos comparativos: taxa de vitória, pontuação média e tempo de decisão × tamanho da grade. Decidir entre `plotext` ou widgets próprios do Textual.
-  - [ ] **7.B.5** Histórico: listar os benchmarks salvos em `data/benchmarks/` para reabrir e comparar.
+  - [x] **7.B.1** `benchmark_screen.py` (e `benchmark_menu_screen.py` / `home_screen.py`): monta o `BenchmarkConfig` em telas dedicadas para **Benchmark Geral** e **Embate (1v1)**, com tamanho, poços, número de episódios, faixa de seeds e políticas dos agentes (fallback do lógico e limiar de risco do probabilístico). Não contém regra de experimento.
+  - [x] **7.B.2** Execução em *worker* do Textual, com barra de progresso e botão de cancelar, sem travar a interface.
+  - [x] **7.B.3** `benchmark_results.py`: tabelas comparativas em `VerticalScroll`, adaptadas ao modo escolhido (comparação de todos os motores no Geral e tabela direta com deltas + seeds notáveis no Embate 1v1).
+  - [x] **7.B.4** Gráficos comparativos implementados com widgets próprios do Textual/Rich (`benchmark_charts.py`): taxa de vitória, distribuição de desfechos, pontuação média, latência e inferências.
+  - [x] **7.B.5** Histórico: listar os benchmarks salvos em `data/benchmarks/` para reabrir e comparar.
   
   ✅ **Pronto quando:** pela GUI dá para configurar, rodar e comparar agentes com as mesmas seeds, e reabrir um benchmark salvo.
   

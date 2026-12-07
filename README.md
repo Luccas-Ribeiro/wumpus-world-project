@@ -350,3 +350,9 @@ A interface abre na **Tela Inicial** com duas opções: **Iniciar** (leva à **C
   ✅ **Pronto quando:** pela GUI dá para configurar, rodar e comparar agentes com as mesmas seeds, e reabrir um benchmark salvo.
 
   ---
+  
+  ## 📚 Referências
+  
+  * RUSSELL, S.; NORVIG, P. *Artificial Intelligence: A Modern Approach*. Pearson. Capítulos sobre Agentes Lógicos e Raciocínio Probabilístico.
+  * Documentação do [Textual](https://textual.textualize.io).
+  * Material da disciplina de Introdução à Inteligência Artificial (2026.2).
